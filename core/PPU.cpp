@@ -48,17 +48,19 @@ uint8_t PPU::register_read(uint16_t addr){
             data = open_bus;
 			break;
         case PPU_STATUS:	// R 	PPU Status
-            data = ppu_status;
+            data = (ppu_status & 0xE0) | (open_bus & 0x1F); // only top 0xE0 bits readable, rest are open bus
 
             ppu_register_w = 0; // reading PPU_STATUS resets the w register
-            ppu_status &= 0x7F; // reading PPU_STATUS returns and then resets the value of the vblank flag
+            ppu_status &= ~STATUS_VBLANK_MASK; // reading PPU_STATUS returns and then resets the value of the vblank flag
 			break;
         case PPU_OAM_ADDR:	// W 	OAM Address
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to read from write-only register at address 0x%x -> 0x%x", addr, mod_addr);
             data = open_bus;
 			break;
         case PPU_OAM_DATA:	// R/W 	OAM Data
-            data = OAM_PRIMARY[ppu_oam_addr];
+            //data = OAM_PRIMARY[ppu_oam_addr];
+            data = OAM_PRIMARY[ppu_oam_addr] & ((ppu_oam_addr & 0x03U) == 0x02U ? 0xE3U : 0xFFU); // why?
+
 			break;
         case PPU_SCROLL:	// W 2x 	Background Scroll Position \newline (write X then Y)
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to read from write-only register at address 0x%x -> 0x%x", addr, mod_addr);
@@ -69,20 +71,29 @@ uint8_t PPU::register_read(uint16_t addr){
             data = open_bus;
 			break;
         case PPU_DATA:	// R/W 	PPU Data
-            data = ppu_data_read_buffer;
+            /* https://www.nesdev.org/wiki/PPU_registers#PPUDATA
+             * Later PPUs added an unreliable feature for reading palette data from $3F00-$3FFF. These reads work differently than standard VRAM reads, as palette RAM is a separate memory space internal to the PPU that is overlaid onto the PPU address space. The referenced 6-bit palette data is returned immediately instead of going to the internal read buffer, and hence no priming read is required. Simultaneously, the PPU also performs a normal read from PPU memory at the specified address, "underneath" the palette data, and the result of this read goes into the read buffer as normal. The old contents of the read buffer are discarded when reading palettes, but by changing the address to point outside palette RAM and performing one read, the contents of this shadowed memory (usually mirrored nametables) can be accessed. On PPUs that do not support reading palette RAM, this memory range behaves the same as the rest of PPU memory.
+             */
+            { // open scope for new variables
+            const uint16_t saved_ppu_register_v = ppu_register_v;
+            const uint8_t imm_data = vram_read(saved_ppu_register_v);
+            if((saved_ppu_register_v & 0x3FFF) >= 0x3F00){
+                data = (imm_data & 0x3F) | (open_bus & 0xC0);
+                ppu_data_read_buffer = vram_read(saved_ppu_register_v - 0x1000);
+            }else{
+                data = ppu_data_read_buffer;
+                ppu_data_read_buffer = vram_read(ppu_register_v);
+            }
+            } // close scope
 
-            ppu_data_read_buffer = vram_read(addr);
-            //if(ppu_addr <= 0x1FFF){
-            //    ppu_data_read_buffer = cart.read_pattern_table(ppu_addr);
-            //}else{
-            //    ppu_data_read_buffer = vram[ppu_addr];
-            //}
-
-            if(ppu_ctrl | 0x04){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
+            if(ppu_ctrl | CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
                 ppu_addr += 32;
+                ppu_register_v += 32;
             }else{
                 ppu_addr++;
+                ppu_register_v++;
             }
+            ppu_register_t &= 0x7FFF;
 			break;
         case PPU_OAM_DMA:	// W 	Sprite Page DMA Transfer 
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to read from write-only register at address 0x%x -> 0x%x", addr, mod_addr);
@@ -127,6 +138,9 @@ void PPU::register_write(uint16_t addr, uint8_t data){
     switch(mod_addr){
         case PPU_CTRL:	// W 	PPU Control 1
             ppu_ctrl = data;
+
+            ppu_register_t &= 0xF3FF;
+            ppu_register_t |= static_cast<uint16_t>(data & 0x03);
 			break;
         case PPU_MASK:	// W 	PPU Control 2
             ppu_mask = data;
@@ -146,11 +160,19 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             
             // t register? x register?
             if(!(ppu_register_w & 0x1)){
+                ppu_register_x = data & 0x07;
+                ppu_register_t &= 0xFFE0;
+                ppu_register_t |= static_cast<uint16_t>(data >> 3);
+
                 // w=0, first write, X scroll bits
                 ppu_scroll &= 0xFF00; // preserve bits 15-8 and clear 7-0
                 ppu_scroll |= data; // update 7-0
                 ppu_register_w = 1;
             }else{
+                ppu_register_t &= 0x8C1F;
+                ppu_register_t |= static_cast<uint16_t>(data & 0x07) << 12;
+                ppu_register_t |= static_cast<uint16_t>(data & 0xF8) << 2;
+
                 // w=1, second write, Y scroll bits
                 ppu_scroll &= 0x00FF; // preserve bits 7-0 and clear 15-8
                 ppu_scroll |= (data << 8); // update bits 15-8
@@ -160,11 +182,17 @@ void PPU::register_write(uint16_t addr, uint8_t data){
         case PPU_ADDR:	// W 2x 	PPU Address \newline (write upper then lower)
             // t register? v register?
             if(!(ppu_register_w & 0x1)){
+                ppu_register_t &= 0x00FF;
+                ppu_register_t |= static_cast<uint16_t>(data & 0x3F) << 8;
                 // w=0, first write, high byte
-                ppu_addr &= 0x00FF; // preserve bits 7-0 and clear 15-8
+                //ppu_addr &= 0x00FF; // preserve bits 7-0 and clear 15-8
+                ppu_scroll &= 0x00FF; // preserve bits 7-0 and clear 15-8
                 ppu_scroll |= (data << 8); // update 15-8
                 ppu_register_w = 1;
             }else{
+                ppu_register_t &= 0x7F00;
+                ppu_register_t |= static_cast<uint16_t>(data);
+                ppu_register_v = ppu_register_t;
                 // w=1, second write, low byte
                 ppu_scroll &= 0xFF00; // preserve bits 15-8 and clear 7-0
                 ppu_scroll |= data; // update bits 7-0
@@ -182,11 +210,15 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             //    vram[ppu_addr] = data;
             //}
 
-            if(ppu_ctrl | 0x04){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
+            if(ppu_ctrl | CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
                 ppu_addr += 32;
+                ppu_register_v += 32;
             }else{
                 ppu_addr++;
+                ppu_register_v++;
             }
+            ppu_register_v &= 0x7FFF;
+            ppu_addr &= 0x7FFF;
 			break;
         case PPU_OAM_DMA:	// W 	Sprite Page DMA Transfer 
 
@@ -456,7 +488,7 @@ void PPU::cycle(){
                     }
                     
                     if(dot == 338 || dot == 340){
-                        next_tile_id = vram_read(0x2000 | ppu_addr & 0x0FFF);
+                        next_tile_id = vram_read(0x2000 | (ppu_addr & 0x0FFF));
                     }
 
                     break;
@@ -517,38 +549,105 @@ void PPU::cycle(){
 }
 
 // dummy stubs
-void update_background_shift_registers(){
+void PPU::update_background_shift_registers(){
 }
 
-void update_sprite_shift_registers(){
+void PPU::update_sprite_shift_registers(){
 }
 
-void load_background_shift_registers(){
+void PPU::load_background_shift_registers(){
 }
 
-void transfer_scroll_x(){
+void PPU::transfer_scroll_x(){
+    ppu_register_v = (ppu_register_v & ~0x041F) | (ppu_register_t & 0x041F); 
 }
 
-void transfer_scroll_y(){
+void PPU::transfer_scroll_y(){
+    ppu_register_v = (ppu_register_v & ~0x7BE0) | (ppu_register_t & 0x7BE0); 
 }
 
-void increment_scroll_y(){
+void PPU::increment_scroll_x(){
+    if((ppu_register_v & 0x001F) == 31){
+        ppu_register_v &= ~0x001F;
+        ppu_register_v ^= 0x0400;
+    }else{
+        ppu_register_v++;
+    }
+    
+    /*
+    uint16_t addr = register_read(PPU_regs::PPU_ADDR);
+    if((addr & 0x001F) == 31){
+        addr &= ~0x001F;
+        addr ^= 0x0400;
+    }else{
+        addr++;
+    }
+    register_write(PPU_regs::PPU_ADDR, addr);
+    */
 }
 
-void evaluate_sprites(){
+void PPU::increment_scroll_y(){
+    if((ppu_register_v & 0x7000) != 0x7000){
+        ppu_register_v += 0x1000;
+        return;
+    }
+
+    ppu_register_v &= ~0x7000;
+    uint8_t course_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x0001F);
+    if(course_y == 29){
+        course_y = 0;
+        ppu_register_v ^= 0x8000;
+    }else if(course_y == 31){
+        course_y = 0;
+    }else{
+        course_y++;
+    }
+
+    ppu_register_v &= ~0x03E0;
+    ppu_register_v |= static_cast<uint16_t>(course_y) << 5;
+
+    /*
+    uint16_t addr = register_read(PPU_regs::PPU_ADDR);
+    if((addr & 0x7000) != 0x7000){
+        register_write(PPU_regs::PPU_ADDR, addr + 0x1000);
+        return;
+    }
+
+    register_write(PPU_regs::PPU_ADDR, addr & ~0x7000);
+    addr = register_read(PPU_regs::PPU_ADDR);
+    uint8_t course_y = static_cast<uint8_t>((addr >> 5) & 0x0001F);
+    if(course_y == 29){
+        course_y = 0;
+        register_write(PPU_regs::PPU_ADDR, addr ^ 0x0800);
+    }else if(course_y == 31){
+        course_y = 0;
+    }else{
+        course_y++;
+    }
+
+    addr = register_read(PPU_regs::PPU_ADDR);
+    addr &= ~0x03E0;
+    addr |= static_cast<uint16_t>(course_y) << 5;
+    register_write(PPU_regs::PPU_ADDR, addr);
+    */
 }
 
-void fetch_background_data(){
+void PPU::evaluate_sprites(){
 }
 
-void fetch_sprite_patterns(){
+void PPU::fetch_background_data(){
 }
 
-void render_pixel(){
+void PPU::fetch_sprite_patterns(int16_t target_scanline){
+    (void)target_scanline;
 }
 
-int calculate_sprite_overflow_cycle(){
+int16_t PPU::calculate_sprite_overflow_cycle(int16_t target_scanline){
+    (void)target_scanline;
     return -1;
+}
+
+void PPU::render_pixel(){
 }
 
 

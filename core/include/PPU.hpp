@@ -50,13 +50,30 @@ class PPU{
         };
 
     private:
+        RAM& ram; // RAM is only needed in PPU for DMA transfers
+        Cartridge& cart;
+        
         void cycle();
 
         uint8_t vram_read(uint16_t addr);
         void vram_write(uint16_t addr, uint8_t data);
 
-        RAM& ram; // RAM is only needed in PPU for DMA transfers
-        Cartridge& cart;
+
+        void update_background_shift_registers();
+        void update_sprite_shift_registers();
+        void load_background_shift_registers();
+        void transfer_scroll_x();
+        void transfer_scroll_y();
+        void increment_scroll_x();
+        void increment_scroll_y();
+        void evaluate_sprites();
+        void fetch_background_data();
+        void fetch_sprite_patterns(int16_t target_scanline);
+        int16_t calculate_sprite_overflow_cycle(int16_t target_scanline);
+        void render_pixel();
+
+        uint8_t next_tile_id;
+        uint16_t sprite_overflow_dot;
 
         // OAM
         //uint8_t OAM_PRIMARY[4*64]; // primary OAM can hold 64 sprites, each 4 bytes long
@@ -122,6 +139,7 @@ class PPU{
         static const uint8_t STATUS_SPRITE0_HIT_MASK = 0x40;
 
         static const uint8_t CTRL_NMI_ENABLE_MASK = 0x80;
+        static const uint8_t CTRL_VRAM_ADDR_INCREMENT_MODE_MASK = 0x40;
 
         //  VRAM reads are too slow to keep up the the CPU, so when data is read from PPU_DATA, the previous value is returned and the newly fetched value is stored in the buffer. This causes the byte read from PPU_DATA to be 'delayed' by one read.
         // see https://www.nesdev.org/wiki/PPU_registers#The_PPUDATA_read_buffer_(post-fetch)
