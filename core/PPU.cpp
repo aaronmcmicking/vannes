@@ -1,5 +1,19 @@
 #pragma once
 
+/*
+Implementation details of this PPU borrow heavily from Nicholas Terek's NES
+emulator. See his project at https://github.com/NicholasTerek/NES.
+
+Portions of this file are derived from:
+NES
+Copyright (c) 2026 Nicholas Terek
+
+Licensed under the MIT License.
+https://github.com/NicholasTerek/NES/
+
+Modifications Copyright (c) 2026 Aaron McMicking
+*/
+
 #include "include/PPU.hpp"
 #include "../common/log.hpp"
 #include <algorithm>
@@ -239,7 +253,9 @@ void PPU::vram_write(uint16_t addr, uint8_t data){
 }
 
 bool PPU::check_nmi(){
-    return (ppu_ctrl & 0x80) && (ppu_status & 0x80);
+    //return (ppu_ctrl & CTRL_NMI_ENABLE_MASK) && (ppu_status & STATUS_VBLANK_MASK);
+    return (register_read(PPU_regs::PPU_CTRL) & CTRL_NMI_ENABLE_MASK) && 
+            (register_read(PPU_regs::PPU_STATUS) & STATUS_VBLANK_MASK);
 }
 
 void PPU::power_up(){
@@ -260,9 +276,10 @@ void PPU::reset(){
     frame_cycle = 0;
     scanline = 0;
     dot = 0;
-    for(int i = 0; i < 256*224; i++){
-        buffer[i] = 0;
-    }
+    std::fill(std::begin(buffer), std::end(buffer), 0);
+    //for(int i = 0; i < 256*224; i++){
+    //    buffer[i] = 0;
+    //}
     frame_done = false;
     odd_frame = false;
 
@@ -291,6 +308,15 @@ void PPU::cycle(){
         case -1 ... 239:
             // pre-render line and visible lines
 
+            if(scanline == -1 && dot == 1){
+                // clear vblank/sprite 0/overflow bits in status register
+                //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
+                uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
+                //ram.write(PPU_regs::PPU_STATUS, status);
+                register_write(PPU_regs::PPU_STATUS, status);
+            }
+            
             /*
              * The dummy line, -1 (aka 261) is included in this block since it
              * behaves the same as scanlines 0-239 (loads the tile data into 
@@ -340,6 +366,35 @@ void PPU::cycle(){
                         // reload shift registers every 8 cycles
                     }
 
+                    if(dot == 65){
+                        // check for dot where sprite overflow will occur on the
+                        // next scanline
+                        sprite_overflow_dot = calculate_sprite_overflow_cycle(scanline+1);
+                    }
+
+                    if(dot == sprite_overflow_dot){
+                      //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
+                      uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                      status |= STATUS_SPRITE_OVERFLOW_MASK;
+                      //ram.write(PPU_regs::PPU_STATUS, status);
+                      register_write(PPU_regs::PPU_STATUS, status);
+                    }
+
+                    if(dot >= 2 && dot <= 257){
+                        update_background_shift_registers();
+                        update_sprite_shift_registers();
+                        fetch_background_data();
+                    }
+
+                    if(dot == 256){
+                        increment_scroll_y();
+                    }
+
+                    if(dot == 257){
+                        load_background_shift_registers();
+                        transfer_scroll_y();
+                    }
+
                     dot_modulo = ((dot-1) % 8) + 1; // dot mod 8, rolling over to 1 instead of 0
                     switch(dot_modulo){ 
                         case 1 ... 2:
@@ -377,6 +432,14 @@ void PPU::cycle(){
                      *     - Pattern table tile high ("+8 bytes from patter table tile low")
                      *
                      */
+                    if(scanline == -1 && dot >= 280 && dot < 305){
+                        transfer_scroll_y();
+                    }
+
+                    if(dot == 257){
+                        evaluate_sprites();
+                        fetch_sprite_patterns(scanline+1);
+                    }
                     break;
 
                 case 321 ... 336:
@@ -387,11 +450,24 @@ void PPU::cycle(){
                     // fetch 2 unused bytes, both the same nametable as fetched 
                     // at the start of the next scanline (MMC5 mapper uses this 
                     // sequence to count scanlines)
+                    if(dot >= 321 && dot <= 337){
+                        update_background_shift_registers();
+                        fetch_background_data();
+                    }
+                    
+                    if(dot == 338 || dot == 340){
+                        next_tile_id = vram_read(0x2000 | ppu_addr & 0x0FFF);
+                    }
+
                     break;
 
                 default:
                     VNES_LOG::LOG(VNES_LOG::ERROR, "PPU reached bad dot: dot %d, scanline %d", dot, scanline);
                     break;
+            }
+
+            if(scanline >= 0 && dot >= 1 && dot <= SCREEN_WIDTH_PIXELS){
+                render_pixel();
             }
 
             if(odd_frame && scanline == -1 && dot == 339){
@@ -409,6 +485,11 @@ void PPU::cycle(){
 
             if(scanline == 241 && dot == 1){
                 // set vblank flag and attempt to raise NMI
+                //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
+                uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                status |= STATUS_VBLANK_MASK;
+                register_write(PPU_regs::PPU_STATUS, status);
+                // do we need to raise nmi right here or does someone else get it?
             }
             break;
 
@@ -428,10 +509,48 @@ void PPU::cycle(){
     }
     
     if(scanline > 260){
+        odd_frame = !odd_frame;
+        frame_done = true;
         scanline = -1;
     }
 
 }
+
+// dummy stubs
+void update_background_shift_registers(){
+}
+
+void update_sprite_shift_registers(){
+}
+
+void load_background_shift_registers(){
+}
+
+void transfer_scroll_x(){
+}
+
+void transfer_scroll_y(){
+}
+
+void increment_scroll_y(){
+}
+
+void evaluate_sprites(){
+}
+
+void fetch_background_data(){
+}
+
+void fetch_sprite_patterns(){
+}
+
+void render_pixel(){
+}
+
+int calculate_sprite_overflow_cycle(){
+    return -1;
+}
+
 
 /*
 void PPU::cycle(){

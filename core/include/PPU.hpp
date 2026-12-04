@@ -1,5 +1,19 @@
 #pragma once
 
+/*
+Implementation details of this PPU borrow heavily from Nicholas Terek's NES
+emulator. See his project at https://github.com/NicholasTerek/NES.
+
+Portions of this file are derived from:
+NES
+Copyright (c) 2026 Nicholas Terek
+
+Licensed under the MIT License.
+https://github.com/NicholasTerek/NES/
+
+Modifications Copyright (c) 2026 Aaron McMicking
+*/
+
 #include "RAM.hpp"
 #include "../../cartridge/cartridge.hpp"
 #include "../../common/typedefs.hpp"
@@ -16,7 +30,10 @@ class PPU{
 
         bool check_nmi();
 
-        int buffer[256*224]; 
+        //int buffer[256*224]; 
+        static const int SCREEN_WIDTH_PIXELS = 256;
+        static const int SCREEN_HEIGHT_PIXELS = 224;
+        std::array<int, SCREEN_WIDTH_PIXELS*SCREEN_HEIGHT_PIXELS> buffer {}; 
 
         // see https://8bitworkshop.com/blog/platforms/nintendo-nes.md.html for
         // bit-values in specific registers
@@ -42,8 +59,13 @@ class PPU{
         Cartridge& cart;
 
         // OAM
-        uint8_t OAM_PRIMARY[4*64]; // primary OAM can hold 64 sprites, each 4 bytes long
-        uint8_t OAM_SECONDARY[4*8]; // secondary OAM holds only 8 sprites
+        //uint8_t OAM_PRIMARY[4*64]; // primary OAM can hold 64 sprites, each 4 bytes long
+        //uint8_t OAM_SECONDARY[4*8]; // secondary OAM holds only 8 sprites
+        static const int OAM_SPRITE_SIZE_BYTES = 4;
+        static const int OAM_PRIMARY_SIZE = 64;
+        static const int OAM_SECONDARY_SIZE = 8;
+        std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_PRIMARY_SIZE> OAM_PRIMARY {}; // primary OAM can hold 64 sprites, each 4 bytes long
+        std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_SECONDARY_SIZE> OAM_SECONDARY {}; // secondary OAM holds only 8 sprites
                                     
         /*
          * The VRAM address space contains graphics data, including pattern tables,
@@ -76,7 +98,8 @@ class PPU{
          * 0x3F00 - 0x3F1F: 	0x0020 	Palette RAM indexes 	Internal to PPU
          * 0x3F20 - 0x3FFF: 	0x00E0 	Mirrors of $3F00-$3F1F 	Internal to PPU
          */
-        uint8_t vram[0x4000]; // 0x4000 = 16384 bytes = 14-bit address line
+        //uint8_t vram[0x4000]; // 0x4000 = 16384 bytes = 14-bit address line
+        std::array<uint8_t, 0x4000> vram {}; // 0x4000 = 16384 bytes = 14-bit address line
                                  // see https://www.nesdev.org/wiki/PPU_memory_map
                               // 0x0000 - 0x1FFF of this array are unused since
                               // accesses there are rerouted to pattern table data on the cart,
@@ -92,6 +115,13 @@ class PPU{
         uint16_t ppu_addr;
         uint8_t ppu_data;
         uint8_t ppu_oam_dma;
+
+        // register masks
+        static const uint8_t STATUS_VBLANK_MASK = 0x80;
+        static const uint8_t STATUS_SPRITE_OVERFLOW_MASK = 0x20;
+        static const uint8_t STATUS_SPRITE0_HIT_MASK = 0x40;
+
+        static const uint8_t CTRL_NMI_ENABLE_MASK = 0x80;
 
         //  VRAM reads are too slow to keep up the the CPU, so when data is read from PPU_DATA, the previous value is returned and the newly fetched value is stored in the buffer. This causes the byte read from PPU_DATA to be 'delayed' by one read.
         // see https://www.nesdev.org/wiki/PPU_registers#The_PPUDATA_read_buffer_(post-fetch)
