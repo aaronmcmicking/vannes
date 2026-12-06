@@ -47,7 +47,7 @@ int main(int argc, char** argv){
     using namespace VNES_LOG;
 
     const int NES_WIDTH = 256;
-    const int NES_HEIGHT = 224;
+    const int NES_HEIGHT = 240;
     const int WIN_DEFAULT_WIDTH = 1024;
     const int WIN_DEFAULT_HEIGHT = 896;
     const int TARGET_FPS = 60;
@@ -59,8 +59,8 @@ int main(int argc, char** argv){
     (void)TARGET_FPS;
 
 
-    //std::string rom_filename {"roms/Super Mario Bros. (Japan, USA).nes"};
-    std::string rom_filename {"roms/nestest.nes"};
+    std::string rom_filename {"roms/Super Mario Bros. (Japan, USA).nes"};
+    //std::string rom_filename {"roms/nestest.nes"};
     //std::string rom_filename {""};
     parse_args(argc, argv, rom_filename);
     init_log();
@@ -68,8 +68,8 @@ int main(int argc, char** argv){
     Controller controller = Controller(KEYBOARD);
     Cartridge cart = Cartridge(rom_filename);
     RAM ram = RAM(cart, controller);
-    ram.write(RAM::RESET_VEC, 0x00);
-    ram.write(RAM::RESET_VEC + 1, 0xc0);
+    //ram.write(RAM::RESET_VEC, 0x00);
+    //ram.write(RAM::RESET_VEC + 1, 0xc0);
     //ram.write(PPU::PPU_STATUS, 0xFF); // programs wait for PPU at reset
 
     //DMABus dma_bus {ram};
@@ -80,8 +80,8 @@ int main(int argc, char** argv){
     log_level = INFO;
 
     // for nestest.nes
-    ram.write(0x0002, 0);
-    ram.write(0x0003, 0);
+    //ram.write(0x0002, 0);
+    //ram.write(0x0003, 0);
 
     // TEST
     //ram.write(0x0180, 0x33);
@@ -167,7 +167,7 @@ int main(int argc, char** argv){
             background_colour = col2uint(PURPLE);
         }
 
-        for(int i = 0; i < 256*224; i++){
+        for(int i = 0; i < NES_WIDTH*NES_HEIGHT; i++){
             ppu.buffer[i] = background_colour;
         }
 
@@ -178,7 +178,7 @@ int main(int argc, char** argv){
         float texture_scale = std::min((float)GetScreenWidth() / NES_WIDTH, (float)GetScreenHeight() / NES_HEIGHT);
         Vector2 texture_pos = {(GetScreenWidth() - NES_WIDTH*texture_scale) / 2, 0};
         //UpdateTexture(text, pixels);
-        UpdateTexture(text, ppu.buffer);
+        UpdateTexture(text, ppu.buffer.data());
 
         DrawTextureEx(text, texture_pos, 0, texture_scale, WHITE);
 

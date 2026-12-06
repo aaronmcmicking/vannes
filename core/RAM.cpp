@@ -42,7 +42,7 @@ void RAM::write(uint16_t addr, uint8_t data){
             LOG(WARN, "Write to normally unused (CPU Test mode only) address 0x%x", addr);
             break;
         case 0x4020 ... 0xFFFF: // cartridge ROM
-            LOG(WARN, "RAM.write(): Usually cannot write to read-only ROM address 0x%x, maybe the mapper is allowing this?", addr);
+            //LOG(WARN, "RAM.write(): Usually cannot write to read-only ROM address 0x%x, maybe the mapper is allowing this?", addr);
             cart.write(addr, data);
             break;
         default: // unreachable

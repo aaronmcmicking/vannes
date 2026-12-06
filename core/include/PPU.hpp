@@ -30,10 +30,13 @@ class PPU{
 
         bool check_nmi();
 
+        bool frame_done;
+
         //int buffer[256*224]; 
         static const int SCREEN_WIDTH_PIXELS = 256;
-        static const int SCREEN_HEIGHT_PIXELS = 224;
-        std::array<int, SCREEN_WIDTH_PIXELS*SCREEN_HEIGHT_PIXELS> buffer {}; 
+        static const int SCREEN_HEIGHT_PIXELS = 240;
+        std::array<uint8_t, SCREEN_WIDTH_PIXELS*SCREEN_HEIGHT_PIXELS> buffer {}; 
+
 
         // see https://8bitworkshop.com/blog/platforms/nintendo-nes.md.html for
         // bit-values in specific registers
@@ -57,6 +60,9 @@ class PPU{
 
         uint8_t vram_read(uint16_t addr);
         void vram_write(uint16_t addr, uint8_t data);
+        
+        size_t nametable_addr(uint16_t addr);
+        size_t palette_addr(uint16_t addr);
 
 
         void update_background_shift_registers();
@@ -72,17 +78,51 @@ class PPU{
         int16_t calculate_sprite_overflow_cycle(int16_t target_scanline);
         void render_pixel();
 
-        uint8_t next_tile_id;
-        uint16_t sprite_overflow_dot;
 
-        // OAM
-        //uint8_t OAM_PRIMARY[4*64]; // primary OAM can hold 64 sprites, each 4 bytes long
-        //uint8_t OAM_SECONDARY[4*8]; // secondary OAM holds only 8 sprites
+        /* OAM
+        * Object Attribute Memory stores information about sprites that may be
+        * rendered on the current frame. A sprite is 4 bytes long.  
+        * The 256 Primary and 32 Secondary bytes are in one contiguous block
+        * of 32 rows, each 9 bytes long. In a single row, the first 8 bytes are Primary
+        * and 9th byte is Secondary. 
+        *
+        * OAM1 uses an 8-bit address where addr[7:3] address the row and addr[2:0]
+        * addresses the byte/attribute. OAM2 uses a 5 bit address which selects
+        * the row only.
+        *
+        * Here, OAM1 and OAM2 are separated into two sections since the program
+        * never sees OAM2 anyway. OAM2 is stores Sprite structs instead of raw
+        * bytes since it is never accessed by the program, so emulation can differ
+        * from hardware. The Sprite struct only contains and additional oam_index
+        * variable to store the OAM1 index that sprite originated from, to check
+        * for sprite zero during pixel generation.
+        */
+        struct Sprite {
+            // 0xFF considered 'cleared' value: https://www.nesdev.org/wiki/PPU_OAM#Internal_operation
+            uint8_t y = 0xFF;
+            uint8_t tile = 0xFF;
+            uint8_t attributes = 0xFF;
+            uint8_t x = 0xFF;
+            uint8_t oam_index = 0xFF; // only needed to check sprite-zero rendering
+        };
+
+        static const uint8_t SPRITE_ATTRIBUTE_PALETTE_MASK = 0x03;
+        static const uint8_t SPRITE_ATTRIBUTE_PRIORITY_MASK = 0x20;
+        static const uint8_t SPRITE_ATTRIBUTE_FLIP_HORI_MASK = 0x40;
+        static const uint8_t SPRITE_ATTRIBUTE_FLIP_VERT_MASK = 0x80;
+
+        static const uint8_t SPRITE_TILE_BANK_MASK = 0x01;
+        static const uint8_t SPRITE_TILE_TILENUM_MASK = 0xFE;
+
         static const int OAM_SPRITE_SIZE_BYTES = 4;
         static const int OAM_PRIMARY_SIZE = 64;
+        std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_PRIMARY_SIZE> oam_primary {}; // primary OAM can hold 64 sprites, each 4 bytes long
+        
         static const int OAM_SECONDARY_SIZE = 8;
-        std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_PRIMARY_SIZE> OAM_PRIMARY {}; // primary OAM can hold 64 sprites, each 4 bytes long
-        std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_SECONDARY_SIZE> OAM_SECONDARY {}; // secondary OAM holds only 8 sprites
+        std::array<Sprite, sizeof(Sprite)*OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
+                                                                                 // are active on (visible on, ie. within the y range of) the next scanline.
+                                                                                 // Physically this is 4*8 = 32 bytes, but we also store the index this sprite
+                                                                                 // originated in from Primary OAM to remember whether it was sprite 0 or not.
                                     
         /*
          * The VRAM address space contains graphics data, including pattern tables,
@@ -122,6 +162,8 @@ class PPU{
                               // accesses there are rerouted to pattern table data on the cart,
                               // but keeping the array this size makes addressing easier
 
+        std::array<uint8_t, 32> palette_ram {};
+
         // external registers
         uint8_t ppu_ctrl;
         uint8_t ppu_mask;
@@ -138,8 +180,20 @@ class PPU{
         static const uint8_t STATUS_SPRITE_OVERFLOW_MASK = 0x20;
         static const uint8_t STATUS_SPRITE0_HIT_MASK = 0x40;
 
+        static const uint8_t CTRL_BASE_NAMETABLE_ADDR_MASK = 0x03;
+        static const uint8_t CTRL_VRAM_ADDR_INCREMENT_MODE_MASK = 0x04;
+        static const uint8_t CTRL_SPRITE_8X8_PATTERN_TABLE_ADDR_MASK = 0x08;
+        static const uint8_t CTRL_BACKGROUND_PATTERN_TABLE_ADDR_MASK = 0x10;
+        static const uint8_t CTRL_SPRITE_SIZE_MASK = 0x20;
+        static const uint8_t CTRL_MASTERSLAVE_SELECT_MASK = 0x40;
         static const uint8_t CTRL_NMI_ENABLE_MASK = 0x80;
-        static const uint8_t CTRL_VRAM_ADDR_INCREMENT_MODE_MASK = 0x40;
+
+        static const uint8_t MASK_GRAYSCALE_MASK = 0x01;
+        static const uint8_t MASK_RENDER_BACKGROUND_LEFT_MASK = 0x02;
+        static const uint8_t MASK_RENDER_SPRITES_LEFT_MASK = 0x04;
+        static const uint8_t MASK_RENDER_BACKGROUND_MASK = 0x08;
+        static const uint8_t MASK_RENDER_SPRITES_MASK = 0x10;
+
 
         //  VRAM reads are too slow to keep up the the CPU, so when data is read from PPU_DATA, the previous value is returned and the newly fetched value is stored in the buffer. This causes the byte read from PPU_DATA to be 'delayed' by one read.
         // see https://www.nesdev.org/wiki/PPU_registers#The_PPUDATA_read_buffer_(post-fetch)
@@ -156,7 +210,25 @@ class PPU{
         int scanline;
         int dot;
 
-        bool frame_done;
         bool odd_frame;
 
+        int sprite_overflow_dot;
+        bool sprite_zero_possible;
+        int sprite_count;
+        std::array<uint8_t, 8> sprite_pattern_low{};
+        std::array<uint8_t, 8> sprite_pattern_high{};
+        std::array<uint8_t, 8> sprite_x_counters{};
+        //std::array<Sprite, 8> active_sprites{}; OAM2
+
+        uint8_t next_tile_id;
+        uint8_t next_tile_attribute;
+        uint8_t next_tile_low;
+        uint8_t next_tile_high;
+
+        uint16_t pattern_shift_low;
+        uint16_t pattern_shift_high;
+        uint16_t attribute_shift_low;
+        uint16_t attribute_shift_high;
+
+        //uint8_t fine_x;
 };

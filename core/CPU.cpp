@@ -18,9 +18,7 @@ void CPU::step(){
 
     //printf("cpu step\n");
 
-    //if(ppu.check_nmi()){ // start of vblank
-    //    raise_interrupt(false);
-    //}
+    auto program_counter_before = program_counter;
 
     uint8_t opcode = fetch_instruction();
     LOG(DEBUG, "Fetched opcode 0x%x from address 0x%x", opcode, program_counter);
@@ -32,11 +30,20 @@ void CPU::step(){
     program_counter++;
 
     ppu.do_cycles(cycles_done*3);
+
+    if(ppu.check_nmi()){ // start of vblank
+        raise_interrupt(false, false);
+    }
+
+    if(ppu.frame_done){
+        LOG(DEBUG, "Finished frame");
+        frame_cycles = 0;
+    }
     std::stringstream ss {};
     ss << (OPCODE)opcode;
     VNES_LOG::LOG(VNES_LOG::DEBUG, "Executing instruction %s", ss.str().c_str());
     //LOG(INFO, "%x  %s  A:%x X:%x Y:%x P:%x SP:%x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
-    printf("%x  %s  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+    printf("%x  %s  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter_before, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
 
     //uint32_t addr = 0x0180;
     //while(addr <= 0x2000){
@@ -44,6 +51,13 @@ void CPU::step(){
     //    if(true || data == 0x33){ printf("Address 0x%x has value 0x%x\n", addr, data); }
     //    addr += 0x0800;
     //}
+    
+    if(program_counter == 0xc6be && program_counter_before == 0xc6bd){
+    //if(program_counter == 0xCED1){
+        std::cout  << "found" << std::endl;
+        int d;
+        std::cin >> d;
+    }
 }
 
 inline uint8_t CPU::fetch_instruction(){
@@ -107,7 +121,7 @@ void CPU::write_nmi_vec(uint16_t data){
 }
 
 uint16_t CPU::read_nmi_vec(){
-	VNES_LOG::LOG(VNES_LOG::WARN, "read_nmi_vec(): Check that I'm implemented correctly!");
+	VNES_LOG::LOG(VNES_LOG::DEBUG, "read_nmi_vec(): Check that I'm implemented correctly!");
     uint16_t data = 0;
     data |= read_mem(RAM::VEC_ADDR::NMI_VEC + 1); // HB
     data <<= 8;
@@ -293,13 +307,18 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             LOG(ERROR, "Tried to fetch address while in Implied mode. This attempt shouldn't happen!\n");
 			break;
 		case IND:
-            //ptr = read_mem(++program_counter);
-            //ptr |= read_mem(++program_counter) << 8;
-            //addr = read_mem(ptr);
-            //addr |= read_mem(++ptr) << 8;
-            zpg_ptr = read_mem(++program_counter);
-            addr |= read_mem(zpg_ptr);
-            addr |= (read_mem(++zpg_ptr) << 8);
+            //zpg_ptr = read_mem(++program_counter);
+            //addr |= read_mem(zpg_ptr);
+            //addr |= (read_mem(++zpg_ptr) << 8);
+
+            {
+            ptr = read_mem(++program_counter);
+            ptr |= static_cast<uint16_t>(read_mem(++program_counter)) << 8;
+            uint16_t high_addr = (ptr & 0xFF00) | static_cast<uint8_t>(ptr + 1);
+            uint16_t low = read_mem(ptr);
+            uint16_t high = read_mem(high_addr);
+            addr = (high << 8) | low;
+            }
 			break;
 		case INDX:
             zpg_ptr = read_mem(++program_counter);
@@ -1398,14 +1417,14 @@ void CPU::PHP(){
 }
 
 void CPU::PLA(){
-    VNES_LOG::LOG(VNES_LOG::Severity::WARN, "Am I implemented correctly? What does 'pull accumulator from stack' mean?");
+    VNES_LOG::LOG(VNES_LOG::Severity::DEBUG, "Am I implemented correctly? What does 'pull accumulator from stack' mean?");
     accumulator = pop_stack();
     zero_f = (accumulator == 0);
     negative_f = (accumulator & 0b10000000);
 }
 
 void CPU::PLP(){
-    VNES_LOG::LOG(VNES_LOG::Severity::WARN, "Am I implemented correctly? What does 'pull processor status from stack' mean?");
+    VNES_LOG::LOG(VNES_LOG::Severity::DEBUG, "Am I implemented correctly? What does 'pull processor status from stack' mean?");
     set_status_reg(pop_stack() & 0b11101111); // ignore B flag
 }
 

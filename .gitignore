@@ -4,6 +4,7 @@ vannes
 # testing
 rom_src
 **/*test*
+!testemu.cpp
 **/*.txt
 **/*.log
 **/*.dump

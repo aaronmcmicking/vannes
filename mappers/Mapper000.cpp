@@ -53,7 +53,8 @@ class Mapper000 : public Mapper{
                     prg_ram[addr % 0x6000] = data;
                     break;
                 case 0x8000 ... 0xFFFF:
-                    LOG(WARN, "Mapper write to ROM address 0x%x. Write will be allowed as it may be for debug purposes. Data is 0x%x", addr, data);
+                    //LOG(WARN, "Mapper write to ROM address 0x%x. Write will be allowed as it may be for debug purposes. Data is 0x%x", addr, data);
+                    LOG(DEBUG, "Mapper write to ROM address 0x%x ignored", addr);
                     if(mirror_prg_16kb){
                         prg_rom[(addr % 0x8000) % 0x4000] = data;
                     }else{

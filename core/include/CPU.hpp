@@ -47,8 +47,8 @@ class CPU{
         uint8_t status_as_int(); // returns the packed status register
         void    set_status_reg(uint8_t data); 
 
-        uint64_t cycles_since_reset;
-        uint64_t frame_cycles;
+        uint64_t cycles_since_reset = 0;
+        uint64_t frame_cycles = 0;
 
     private:
         uint8_t fetch_instruction();

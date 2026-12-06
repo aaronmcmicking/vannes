@@ -59,7 +59,7 @@ uint8_t PPU::register_read(uint16_t addr){
 			break;
         case PPU_OAM_DATA:	// R/W 	OAM Data
             //data = OAM_PRIMARY[ppu_oam_addr];
-            data = OAM_PRIMARY[ppu_oam_addr] & ((ppu_oam_addr & 0x03U) == 0x02U ? 0xE3U : 0xFFU); // why?
+            data = oam_primary[ppu_oam_addr] & ((ppu_oam_addr & 0x03U) == 0x02U ? 0xE3U : 0xFFU); // why?
 
 			break;
         case PPU_SCROLL:	// W 2x 	Background Scroll Position \newline (write X then Y)
@@ -86,14 +86,14 @@ uint8_t PPU::register_read(uint16_t addr){
             }
             } // close scope
 
-            if(ppu_ctrl | CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
+            if(ppu_ctrl & CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
                 ppu_addr += 32;
                 ppu_register_v += 32;
             }else{
                 ppu_addr++;
                 ppu_register_v++;
             }
-            ppu_register_t &= 0x7FFF;
+            ppu_register_v &= 0x7FFF;
 			break;
         case PPU_OAM_DMA:	// W 	Sprite Page DMA Transfer 
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to read from write-only register at address 0x%x -> 0x%x", addr, mod_addr);
@@ -140,7 +140,7 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             ppu_ctrl = data;
 
             ppu_register_t &= 0xF3FF;
-            ppu_register_t |= static_cast<uint16_t>(data & 0x03);
+            ppu_register_t |= static_cast<uint16_t>(data & 0x03) << 10;
 			break;
         case PPU_MASK:	// W 	PPU Control 2
             ppu_mask = data;
@@ -152,7 +152,7 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             ppu_oam_addr = data;
 			break;
         case PPU_OAM_DATA:	// R/W 	OAM Data
-            OAM_PRIMARY[ppu_oam_addr] = data;
+            oam_primary[ppu_oam_addr] = data;
             ppu_oam_addr++; // writes automatically increment PPU_OAM_ADDR
 			break;
         case PPU_SCROLL:	// W 2x 	Background Scroll Position \newline (write X then Y)
@@ -160,6 +160,7 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             
             // t register? x register?
             if(!(ppu_register_w & 0x1)){
+                //fine_x = data & 0x07;
                 ppu_register_x = data & 0x07;
                 ppu_register_t &= 0xFFE0;
                 ppu_register_t |= static_cast<uint16_t>(data >> 3);
@@ -203,14 +204,14 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             // After access, the video memory address will increment by an amount determined by bit 2 of $2000. 
             // v register?
 
-            vram_write(addr, data);
+            vram_write(ppu_register_v, data);
             //if(ppu_addr <= 0x1FFF){
             //    cart.write_pattern_table(addr, data);
             //}else{
             //    vram[ppu_addr] = data;
             //}
 
-            if(ppu_ctrl | CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
+            if(ppu_ctrl & CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
                 ppu_addr += 32;
                 ppu_register_v += 32;
             }else{
@@ -225,7 +226,7 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             // DMA is 256 pairs of READ FROM RAM (starting from address 0x[data]00) and writing to OAMDATA (will use current OAMADDR, programmer's responsibility to set proper starting address)
             for(int i = 0x0; i <= 0xFF; i++){
                 // DMABus reads, OMADATA writes
-                uint8_t current_addr = (data << 8) | i;
+                uint16_t current_addr = (static_cast<uint16_t>(data) << 8) | i;
                 //register_write(PPU_OAM_DATA, dmabus.read(current_addr));
                 register_write(PPU_OAM_DATA, ram.read(current_addr));
             }
@@ -255,39 +256,78 @@ void PPU::register_write(uint16_t addr, uint8_t data){
 uint8_t PPU::vram_read(uint16_t addr){
     uint16_t addr_14b = addr & 0x3FFF; // VRAM address line is only 14 bits wide
     uint8_t data = 0;
-    switch(addr){
+    switch(addr_14b){
         case 0x0000 ... 0x1FFF:
             // 
             data = cart.read_pattern_table(addr_14b);
             break;
 
-        default:
-            data = vram[addr_14b];
+        case 0x2000 ... 0x3EFF:
+            data = vram[nametable_addr(addr_14b)];
             break;
+
+        default:
+            data = palette_ram[palette_addr(addr_14b)] & 
+                ((ppu_mask & MASK_GRAYSCALE_MASK) != 0 ? 0x30 : 0x3F);
+            // possibly could delete palette_ram and just r/w from vram[palette_addr + 0x3E00]
+
     }
 
     return data;
 }
 
+size_t PPU::nametable_addr(uint16_t addr){
+    const uint16_t offset = (addr - 0x2000) & 0x0FFF;
+    const uint8_t table = offset / 0x0400;
+    const size_t cell = offset & 0x03FFU;
+    const Cartridge::NametableLayout layout = cart.nametable_layout;
+
+    uint8_t physical_table = 0;
+    switch(layout){
+        case Cartridge::NametableLayout::VERTICAL:
+            physical_table = table & 0x01;
+            break;
+        case Cartridge::NametableLayout::HORIZONTAL:
+            physical_table = table >> 1;
+            break;
+        // case four_screen?
+        // case one_screen_low?
+        // case one_scree_high?
+    }
+    return static_cast<size_t>(physical_table) * 0x0400 + cell;
+}
+
+size_t PPU::palette_addr(uint16_t addr){
+    uint8_t index = static_cast<uint8_t>(addr & 0x001F);
+    if(index == 0x10 || index == 0x14 || index == 0x18 || index == 0x1C){
+        index -= 0x10;
+    }
+    return index;
+}
+
 // private write function, only used by PPU itself
 void PPU::vram_write(uint16_t addr, uint8_t data){
     uint16_t addr_14b = addr & 0x3FFF; // VRAM address line is only 14 bits wide
-    switch(addr){
+    switch(addr_14b){
         case 0x0000 ... 0x1FFF:
             // 
-            VNES_LOG::LOG(VNES_LOG::ERROR, "Attempted to write to CHR ROM address 0x%x (16 bit address was 0x%x)", addr_14b, addr);
+            //VNES_LOG::LOG(VNES_LOG::ERROR, "Attempted to write to CHR ROM address 0x%x (16 bit address was 0x%x)", addr_14b, addr);
+            cart.write_pattern_table(addr_14b, data);
             break;
 
+        case 0x2000 ... 0x3EFF:
+            vram[nametable_addr(addr_14b)] = data;
+            break;
         default:
-            vram[addr_14b] = data;
+            palette_ram[palette_addr(addr_14b)] = data & 0x3FU;
             break;
     }
 }
 
 bool PPU::check_nmi(){
-    //return (ppu_ctrl & CTRL_NMI_ENABLE_MASK) && (ppu_status & STATUS_VBLANK_MASK);
-    return (register_read(PPU_regs::PPU_CTRL) & CTRL_NMI_ENABLE_MASK) && 
-            (register_read(PPU_regs::PPU_STATUS) & STATUS_VBLANK_MASK);
+    return (ppu_ctrl & CTRL_NMI_ENABLE_MASK) && (ppu_status & STATUS_VBLANK_MASK);
+    //return (register_read(PPU_regs::PPU_CTRL) & CTRL_NMI_ENABLE_MASK) && 
+    //        (register_read(PPU_regs::PPU_STATUS) & STATUS_VBLANK_MASK);
 }
 
 void PPU::power_up(){
@@ -297,7 +337,9 @@ void PPU::power_up(){
     ppu_addr = 0x00;
     ppu_data = 0x00;
 
-    std::fill(std::begin(vram), std::end(vram), 0);
+
+    //std::fill(std::begin(vram), std::end(vram), 0);
+    vram.fill(0);
 
     VNES_LOG::LOG(VNES_LOG::INFO, "Done powering up PPU");
 }
@@ -308,12 +350,8 @@ void PPU::reset(){
     frame_cycle = 0;
     scanline = 0;
     dot = 0;
-    std::fill(std::begin(buffer), std::end(buffer), 0);
-    //for(int i = 0; i < 256*224; i++){
-    //    buffer[i] = 0;
-    //}
-    frame_done = false;
-    odd_frame = false;
+    //std::fill(std::begin(buffer), std::end(buffer), 0);
+    buffer.fill(0);
 
 	ppu_ctrl = 0x00;
 	ppu_mask = 0x00;
@@ -321,17 +359,53 @@ void PPU::reset(){
 	ppu_scroll = 0x00;
 	ppu_data = 0x00;
 
+    sprite_count = 0;
+    //std::fill(std::begin(sprite_pattern_low), std::end(sprite_pattern_low), 0);
+    //std::fill(std::begin(sprite_pattern_high), std::end(sprite_pattern_high), 0);
+    //std::fill(std::begin(sprite_x_counters), std::end(sprite_x_counters), 0);
+    sprite_pattern_low.fill(0);
+    sprite_pattern_high.fill(0);
+    sprite_x_counters.fill(0);
+
+    frame_done = false;
+    odd_frame = false;
+
+    ppu_register_v = 0;
+    ppu_register_t = 0;
+    ppu_register_x = 0;
+    ppu_register_w = 0;
+
+    next_tile_id = 0;
+    sprite_overflow_dot = 0;
+
+    ppu_data_read_buffer = 0;
+
+    sprite_overflow_dot = 0;
+    sprite_zero_possible = 0;
+    sprite_count = 0;
+
+    next_tile_id = 0;
+    next_tile_attribute = 0;
+    next_tile_low = 0;
+    next_tile_high = 0;
+    pattern_shift_low = 0;
+    pattern_shift_high = 0;
+    attribute_shift_low = 0;
+    attribute_shift_high = 0;
+
     VNES_LOG::LOG(VNES_LOG::INFO, "PPU reset done");
 }
 
 void PPU::do_cycles(int cycles_to_do){
     for(int i = 0; i < cycles_to_do; i++){
         cycle();
+        cycles_since_reset++;
     }
 }
 
 void PPU::cycle(){
     // see https://www.nesdev.org/wiki/PPU_rendering
+    //std::cout << "cycle" << std::endl;
 
     int dot_modulo = 0; // declare before entering switch
     switch(scanline){
@@ -342,11 +416,10 @@ void PPU::cycle(){
 
             if(scanline == -1 && dot == 1){
                 // clear vblank/sprite 0/overflow bits in status register
-                //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
-                uint8_t status = register_read(PPU_regs::PPU_STATUS);
-                status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
-                //ram.write(PPU_regs::PPU_STATUS, status);
-                register_write(PPU_regs::PPU_STATUS, status);
+                
+                //uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                ppu_status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
+                //register_write(PPU_regs::PPU_STATUS, status);
             }
             
             /*
@@ -405,26 +478,25 @@ void PPU::cycle(){
                     }
 
                     if(dot == sprite_overflow_dot){
-                      //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
-                      uint8_t status = register_read(PPU_regs::PPU_STATUS);
-                      status |= STATUS_SPRITE_OVERFLOW_MASK;
-                      //ram.write(PPU_regs::PPU_STATUS, status);
-                      register_write(PPU_regs::PPU_STATUS, status);
+                      //uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                      ppu_status |= STATUS_SPRITE_OVERFLOW_MASK;
+                      //register_write(PPU_regs::PPU_STATUS, status);
                     }
 
                     if(dot >= 2 && dot <= 257){
+                        //std::cout << "updated regs" << std::endl;
                         update_background_shift_registers();
                         update_sprite_shift_registers();
                         fetch_background_data();
                     }
 
-                    if(dot == 256){
-                        increment_scroll_y();
-                    }
-
                     if(dot == 257){
                         load_background_shift_registers();
-                        transfer_scroll_y();
+                        transfer_scroll_x();
+                    }
+
+                    if(dot == 256){
+                        increment_scroll_y();
                     }
 
                     dot_modulo = ((dot-1) % 8) + 1; // dot mod 8, rolling over to 1 instead of 0
@@ -498,12 +570,17 @@ void PPU::cycle(){
                     break;
             }
 
+            if(scanline == 100 && dot == 100){
+                std::cout << "check for render pixel" << std::endl;
+            }
             if(scanline >= 0 && dot >= 1 && dot <= SCREEN_WIDTH_PIXELS){
                 render_pixel();
             }
 
             if(odd_frame && scanline == -1 && dot == 339){
-                dot++; // scanline -1 skips dot 340 on odd frames and jumps to scanline 0, dot 0
+                if((ppu_mask & (MASK_RENDER_BACKGROUND_MASK | MASK_RENDER_SPRITES_MASK)) != 0){
+                    dot++; // scanline -1 skips dot 340 on odd frames and jumps to scanline 0, dot 0
+                }
             }
             
             break;
@@ -517,11 +594,11 @@ void PPU::cycle(){
 
             if(scanline == 241 && dot == 1){
                 // set vblank flag and attempt to raise NMI
-                //uint8_t status = ram.read(PPU_regs::PPU_STATUS);
-                uint8_t status = register_read(PPU_regs::PPU_STATUS);
-                status |= STATUS_VBLANK_MASK;
-                register_write(PPU_regs::PPU_STATUS, status);
+                //uint8_t status = register_read(PPU_regs::PPU_STATUS);
+                ppu_status |= STATUS_VBLANK_MASK;
+                //register_write(PPU_regs::PPU_STATUS, status);
                 // do we need to raise nmi right here or does someone else get it?
+                //  CPU::step() checks check_nmi()
             }
             break;
 
@@ -550,12 +627,46 @@ void PPU::cycle(){
 
 // dummy stubs
 void PPU::update_background_shift_registers(){
+    if((ppu_mask & MASK_RENDER_BACKGROUND_MASK) == 0){
+        return;
+    }
+
+    pattern_shift_low <<= 1;
+    pattern_shift_high <<= 1;
+    attribute_shift_low <<= 1;
+    attribute_shift_high <<= 1;
 }
 
 void PPU::update_sprite_shift_registers(){
+    if((ppu_mask & MASK_RENDER_SPRITES_MASK) == 0){
+        return;
+    }
+
+    for(int i = 0; i < sprite_count; i++){
+        if(sprite_x_counters[i] > 0){
+            --sprite_x_counters[i];
+        }else{
+            sprite_pattern_low[i] <<= 1;
+            sprite_pattern_high[i] <<= 1;
+        }
+    }
+
 }
 
 void PPU::load_background_shift_registers(){
+    pattern_shift_low = (pattern_shift_low & 0xFF00) | next_tile_low;
+    pattern_shift_high = (pattern_shift_high & 0xFF00) | next_tile_high;
+    
+    attribute_shift_low &= 0xFF00U;
+    if((next_tile_attribute & 0x01U) != 0U){
+        attribute_shift_low |= 0x00FF;
+    }
+
+    attribute_shift_high &= 0xFF00U;
+    if((next_tile_attribute & 0x02U) != 0U){
+        attribute_shift_high |= 0x00FF;
+    }
+
 }
 
 void PPU::transfer_scroll_x(){
@@ -593,18 +704,18 @@ void PPU::increment_scroll_y(){
     }
 
     ppu_register_v &= ~0x7000;
-    uint8_t course_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x0001F);
-    if(course_y == 29){
-        course_y = 0;
+    uint8_t coarse_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x0001F);
+    if(coarse_y == 29){
+        coarse_y = 0;
         ppu_register_v ^= 0x8000;
-    }else if(course_y == 31){
-        course_y = 0;
+    }else if(coarse_y == 31){
+        coarse_y = 0;
     }else{
-        course_y++;
+        coarse_y++;
     }
 
     ppu_register_v &= ~0x03E0;
-    ppu_register_v |= static_cast<uint16_t>(course_y) << 5;
+    ppu_register_v |= static_cast<uint16_t>(coarse_y) << 5;
 
     /*
     uint16_t addr = register_read(PPU_regs::PPU_ADDR);
@@ -615,41 +726,293 @@ void PPU::increment_scroll_y(){
 
     register_write(PPU_regs::PPU_ADDR, addr & ~0x7000);
     addr = register_read(PPU_regs::PPU_ADDR);
-    uint8_t course_y = static_cast<uint8_t>((addr >> 5) & 0x0001F);
-    if(course_y == 29){
-        course_y = 0;
+    uint8_t coarse_y = static_cast<uint8_t>((addr >> 5) & 0x0001F);
+    if(coarse_y == 29){
+        coarse_y = 0;
         register_write(PPU_regs::PPU_ADDR, addr ^ 0x0800);
-    }else if(course_y == 31){
-        course_y = 0;
+    }else if(coarse_y == 31){
+        coarse_y = 0;
     }else{
-        course_y++;
+        coarse_y++;
     }
 
     addr = register_read(PPU_regs::PPU_ADDR);
     addr &= ~0x03E0;
-    addr |= static_cast<uint16_t>(course_y) << 5;
+    addr |= static_cast<uint16_t>(coarse_y) << 5;
     register_write(PPU_regs::PPU_ADDR, addr);
     */
 }
 
-void PPU::evaluate_sprites(){
-}
 
 void PPU::fetch_background_data(){
+    const uint8_t phase = static_cast<uint8_t>((dot-1) & 0x0007);
+    const uint8_t coarse_x = static_cast<uint8_t>(ppu_register_v & 0x001F);
+    const uint8_t coarse_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x001F);
+
+    switch(phase){
+        case 0:
+            load_background_shift_registers();
+            next_tile_id = vram_read(0x2000U | (ppu_register_v & 0x0FFFU));
+            break;
+        case 2:
+            { // open scope
+            const uint16_t attribute_addr = static_cast<uint16_t>(
+                    0x23C0U | (ppu_register_v & 0x0C00U) |
+                    (static_cast<uint16_t>(coarse_y >> 2U) << 3U) |
+                    static_cast<uint16_t>(coarse_x >> 2U));
+
+            uint8_t attribute = vram_read(attribute_addr);
+            if((coarse_y & 0x02) != 0){
+                attribute >>= 4;
+            }
+            if((coarse_x & 0x02) != 0){
+                attribute >>= 2;
+            }
+            next_tile_attribute = attribute & 0x03;
+            } // close scope
+            break;
+        case 4:
+            { // open scope
+            const uint16_t pattern_base = (ppu_ctrl & CTRL_BACKGROUND_PATTERN_TABLE_ADDR_MASK) != 0 ? 0x1000 : 0x0000;
+            const uint16_t fine_y = (ppu_register_v >> 12) & 0x0007;
+            next_tile_low = vram_read(pattern_base + static_cast<uint16_t>(next_tile_id)*16 + fine_y);
+            } // close scope
+            break;
+        case 6:
+            { // open scope
+            const uint16_t pattern_base = (ppu_ctrl & CTRL_BACKGROUND_PATTERN_TABLE_ADDR_MASK) != 0 ? 0x1000 : 0x0000;
+            const uint16_t fine_y = (ppu_register_v >> 12) & 0x0007;
+            next_tile_high = vram_read(pattern_base + static_cast<uint16_t>(next_tile_id)*16 + fine_y + 8);
+            } // close scope
+            break;
+        case 7:
+            increment_scroll_x();
+            break;
+        default:
+            break;
+    }
+}
+
+void PPU::evaluate_sprites(){
+    //active_sprites.fill({});
+    oam_secondary.fill({});
+    sprite_count = 0;
+    sprite_zero_possible = false;
+
+    int target_scanline = scanline + 1;
+    if(target_scanline < 0 || target_scanline > SCREEN_HEIGHT_PIXELS){
+        return;
+    }
+
+    const uint16_t sprite_height = (ppu_ctrl & CTRL_SPRITE_SIZE_MASK) ? 16 : 8;
+    int visible_count = 0;
+
+    for(int i = 0; i < 64; i++){
+        const size_t offset = i*4;
+        const int top = oam_primary[offset] + 1;
+        const int row = target_scanline - top;
+        if(row < 0 || row >= sprite_height){
+            continue;
+        }
+
+        if(visible_count < 8){
+            oam_secondary[visible_count] = (Sprite){
+                .y          = oam_primary[offset],
+                .tile       = oam_primary[offset+1],
+                .attributes = oam_primary[offset+2],
+                .x          = oam_primary[offset+3],
+                .oam_index  = static_cast<uint8_t>(i)
+            };
+            if(i == 0){
+                sprite_zero_possible = true;
+            }
+        }
+        visible_count++; // outside visible_count<8 ?
+    }
+    sprite_count = visible_count > 8 ? 8 : visible_count;
 }
 
 void PPU::fetch_sprite_patterns(int16_t target_scanline){
-    (void)target_scanline;
+    auto reverse_bits = [](uint8_t value) constexpr {
+        uint8_t result = 0;
+        for (int i = 0; i < 8; ++i){
+            result <<= 1U;
+            result |= (value & 1U);
+            value >>= 1U;
+        }
+        return result;
+    };
+
+    sprite_pattern_low.fill(0);
+    sprite_pattern_high.fill(0);
+    sprite_x_counters.fill(0);
+
+    const bool sprite_16 = (ppu_ctrl & CTRL_SPRITE_SIZE_MASK) != 0;
+
+    for(int i = 0; i < sprite_count; i++){
+        const Sprite& sprite = oam_secondary[i];
+        const int16_t top = static_cast<int16_t>(sprite.y) + 1;
+        int16_t row = target_scanline - top;
+
+        const int16_t height = sprite_16 ? 16 : 8;
+        if(row < 0 || row >= height){
+            continue;
+        }
+
+        if((sprite.attributes & SPRITE_ATTRIBUTE_FLIP_VERT_MASK) != 0){
+            row = height - 1 - row;
+        }
+
+        uint16_t pattern_addr = 0;
+        if(!sprite_16){
+            uint16_t table = 0;
+            if((ppu_ctrl & CTRL_SPRITE_8X8_PATTERN_TABLE_ADDR_MASK) != 0){
+                table = 0x1000;
+            }
+
+            pattern_addr = table + static_cast<uint16_t>(sprite.tile)*16 + static_cast<uint16_t>(row);
+        }else{
+
+            uint16_t table = static_cast<uint16_t>(sprite.tile & SPRITE_TILE_BANK_MASK) << 12;
+            uint8_t tile = sprite.tile & SPRITE_TILE_TILENUM_MASK;
+
+            if(row >= 8){
+                tile++;
+                row -= 8;
+            }
+
+            pattern_addr = table + static_cast<uint16_t>(tile)*16 + static_cast<uint16_t>(row);
+        }
+
+        uint8_t low = vram_read(pattern_addr);
+        uint8_t high = vram_read(pattern_addr + 8);
+
+        if((sprite.attributes & SPRITE_ATTRIBUTE_FLIP_HORI_MASK) != 0){
+            low = reverse_bits(low);
+            high = reverse_bits(high);
+        }
+
+        sprite_pattern_low[i] = low;
+        sprite_pattern_high[i] = high;
+        sprite_x_counters[i] = sprite.x;
+    }
+
 }
 
 int16_t PPU::calculate_sprite_overflow_cycle(int16_t target_scanline){
     (void)target_scanline;
+    if(target_scanline < 0 || target_scanline >= SCREEN_HEIGHT_PIXELS){
+        return -1;
+    }
+
+    const int16_t sprite_height = (ppu_ctrl & CTRL_SPRITE_SIZE_MASK) ? 16 : 8;
+    uint8_t sprite = 0;
+    uint8_t byte = 0;
+    uint8_t visible = 0;
+    uint16_t cycle = 65;
+
+    while(sprite < 64 && cycle <= 255){
+        const size_t value = oam_primary[static_cast<size_t>(sprite) * 4 + byte];
+        const int16_t top = static_cast<int16_t>(value) + 1;
+        const int16_t row = static_cast<int16_t>(target_scanline - top);
+        const bool in_range = (row >= 0) && (row < sprite_height);
+
+        if(visible < 8){
+            ++sprite;
+            if(in_range){
+                ++visible;
+                cycle += 8;
+            }else{
+                cycle += 2;
+            }
+            continue;
+        }
+
+        if(in_range){
+            return cycle+1;
+        }
+
+        ++sprite;
+        byte = (byte+1) & 0x03;
+        cycle += 2;
+    }
+
     return -1;
 }
 
 void PPU::render_pixel(){
-}
+    uint8_t background_pixel = 0;
+    uint8_t background_palette = 0;
+    const bool left_edge_visible = dot > 8 || ((ppu_mask & MASK_RENDER_BACKGROUND_LEFT_MASK) != 0);
 
+    if((ppu_mask & MASK_RENDER_BACKGROUND_MASK) != 0 && left_edge_visible){
+        const uint16_t bit = 0x8000 >> ppu_register_x;
+
+        const uint8_t low_pixel = (pattern_shift_low & bit) != 0U;
+        const uint8_t high_pixel = (pattern_shift_high & bit) != 0U;
+        background_pixel = (high_pixel << 1U) | low_pixel;
+
+        const uint8_t low_palette = (attribute_shift_low & bit) != 0U;
+        const uint8_t high_palette = (attribute_shift_high & bit) != 0U;
+        background_palette = (high_palette << 1U) | low_palette;
+    }
+
+    uint8_t sprite_pixel = 0;
+    uint8_t sprite_palette = 0;
+    bool sprite_in_front = false;
+    bool sprite_zero_rendering = false;
+
+    const bool sprite_left_edge_visible = dot > 8 || (ppu_mask & MASK_RENDER_SPRITES_LEFT_MASK) != 0;
+
+    if((ppu_mask & MASK_RENDER_SPRITES_MASK) != 0 && sprite_left_edge_visible){
+        for(int i = 0; i < sprite_count; i++){
+            if(sprite_x_counters[i] != 0){
+                continue;
+            }
+            const uint8_t low = (sprite_pattern_low[i] & 0x80) != 0;
+            const uint8_t high = (sprite_pattern_high[i] & 0x80) != 0;
+            const uint8_t candidate = (high << 1) | low;
+
+            if(candidate != 0){
+                sprite_pixel = candidate;
+                sprite_palette = 4 + (oam_secondary[i].attributes & SPRITE_ATTRIBUTE_PALETTE_MASK);
+                sprite_in_front = (oam_secondary[i].attributes & SPRITE_ATTRIBUTE_PRIORITY_MASK) == 0;
+                sprite_zero_rendering = oam_secondary[i].oam_index == 0;
+                break;
+            }
+        }
+    }
+
+    uint8_t final_pixel = background_pixel;
+    uint8_t final_palette = background_pixel == 0 ? 0 : background_palette;
+    if(sprite_pixel != 0 && (background_pixel == 0 || sprite_in_front)){
+        final_pixel = sprite_pixel;
+        final_palette = sprite_palette;
+    }
+
+    if(background_pixel != 0 &&
+            sprite_pixel != 0 &&
+            sprite_zero_possible &&
+            sprite_zero_rendering &&
+            (ppu_mask & MASK_RENDER_BACKGROUND_MASK) != 0 &&
+            (ppu_mask & MASK_RENDER_SPRITES_MASK) != 0 &&
+            dot >= 1 &&
+            dot < 256){
+        ppu_status |= STATUS_SPRITE0_HIT_MASK;
+    }
+
+    const uint16_t palette_addr = 0x3F00 + final_palette*4 + final_pixel;
+    const size_t pixel_index = scanline * SCREEN_WIDTH_PIXELS + dot-1;
+
+    uint8_t rendered_pixel = vram_read(palette_addr);
+
+    if(scanline == 100 && dot == 100){
+        std::cout << "palette_addr was " << static_cast<int>(palette_addr & 0x00FF) << std::endl;
+        std::cout << "rendered buffer[" << static_cast<int>(pixel_index) << "] = " << static_cast<int>(rendered_pixel) << std::endl;
+    }
+
+    buffer[pixel_index] = rendered_pixel;
+}
 
 /*
 void PPU::cycle(){
