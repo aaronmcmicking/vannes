@@ -1,6 +1,6 @@
-#include "Mapper000.hpp"
+#include <vannes/Mapper000.hpp>
 #include <cstdint>
-#include "../common/log.hpp"
+#include <vannes/common/log.hpp>
 #include <vector>
 
 Mapper000::Mapper000(std::vector<uint8_t>& prg_rom, std::vector<uint8_t>& chr_rom): 

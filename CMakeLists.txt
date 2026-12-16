@@ -30,57 +30,23 @@ target_compile_options(project_options INTERFACE -fsanitize)
 endif()
 
 ###############
-# libvannes
-###############
-
-add_library(libvannes)
-
-file(GLOB all_src
-        "${PROJECT_SOURCE_DIR}/core/*.cpp"
-        "${PROJECT_SOURCE_DIR}/cartridge/*.cpp"
-        "${PROJECT_SOURCE_DIR}/controllers/*.cpp"
-        "${PROJECT_SOURCE_DIR}/mappers/*.cpp"
-        "${PROJECT_SOURCE_DIR}/common/*.cpp"
-)
-
-file(GLOB all_headers
-        "${PROJECT_SOURCE_DIR}/core/include/*.hpp"
-        "${PROJECT_SOURCE_DIR}/cartridge/*.hpp"
-        "${PROJECT_SOURCE_DIR}/controllers/*.hpp"
-        "${PROJECT_SOURCE_DIR}/mappers/*.hpp"
-        "${PROJECT_SOURCE_DIR}/common/*.hpp"
-)
-
-target_sources(libvannes
-    PRIVATE
-        ${all_src}
-
-    PUBLIC
-    FILE_SET libvannes_headers 
-    TYPE HEADERS
-    BASE_DIRS
-        ${PROJECT_SOURCE_DIR}
-    FILES
-        ${all_headers}
-)
-
-target_link_libraries(libvannes PRIVATE project_options)
-
-###############
 # vannes
 ###############
-add_executable(vannes vannes.cpp)
+add_executable(vannes 
+    vannes.cpp
+    ${all_src}
+)
+
+target_include_directories(vannes
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
 set_property(TARGET vannes PROPERTY CXX_STANDARD 20)
-
-target_compile_options(vannes PRIVATE 
-    #project_options
-)
 
 target_link_libraries(vannes 
     PRIVATE
         project_options
-        libvannes
 
         -lraylib
         -lGL
@@ -94,18 +60,21 @@ target_link_libraries(vannes
 ###############
 # testemu - small testing program for development, probably will remove eventually
 ###############
-add_executable(testemu testemu.cpp)
+add_executable(testemu 
+    testemu.cpp
+    ${all_src}
+)
+
+target_include_directories(testemu
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
 set_property(TARGET testemu PROPERTY CXX_STANDARD 20)
-
-target_compile_options(testemu PRIVATE 
-    #project_options
-)
 
 target_link_libraries(testemu 
     PRIVATE
         project_options
-        libvannes
 
         -lraylib
         -lGL
@@ -140,6 +109,12 @@ target_include_directories(doctest INTERFACE
 # tests
 add_executable(tests
     tests/test_main.cpp
+    ${all_src}
+)
+
+target_include_directories(tests
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
 set_property(TARGET tests PROPERTY CXX_STANDARD 20)
@@ -148,9 +123,12 @@ target_link_libraries(tests
     PRIVATE
         project_options
         doctest
-        libvannes
 
+        -lraylib
+        -lGL
         -lm
         -lpthread
         -ldl
+        -lrt
+        -lX11
 )

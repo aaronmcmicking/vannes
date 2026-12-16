@@ -1,9 +1,9 @@
 #pragma once
 
 #include <stdint.h>
-#include "RAM.hpp"
-#include "PPU.hpp"
-#include "../../common/typedefs.hpp"
+#include <vannes/RAM.hpp>
+#include <vannes/PPU.hpp>
+#include <vannes/common/typedefs.hpp>
 #include <string>
 
 

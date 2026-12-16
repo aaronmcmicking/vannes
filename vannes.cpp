@@ -1,13 +1,13 @@
 #include <iostream>
 
-#include "common/log.hpp"
-#include "common/nes_assert.hpp"
-#include "controllers/Controller.hpp"
-#include "cartridge/cartridge.hpp"
-#include "core/include/RAM.hpp"
-#include "core/include/CPU.hpp"
-#include "core/include/APU.hpp"
-#include "core/include/PPU.hpp"
+#include <vannes/common/log.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/Controller.hpp>
+#include <vannes/cartridge.hpp>
+#include <vannes/RAM.hpp>
+#include <vannes/CPU.hpp>
+#include <vannes/APU.hpp>
+#include <vannes/PPU.hpp>
 
 //#include "core/RAM.cpp"
 //#include "core/CPU.cpp"
@@ -119,7 +119,7 @@ int main(int argc, char** argv){
     InitWindow(WIN_DEFAULT_WIDTH, WIN_DEFAULT_HEIGHT, "vannes");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
     SetTargetFPS(120);
-    Texture2D text = LoadTexture("default_texture.png");
+    Texture2D text = LoadTexture("textures/default_texture.png");
     assert(text.width == NES_WIDTH);
     assert(text.height == NES_HEIGHT);
     int pixels[NES_WIDTH*NES_HEIGHT] = {};

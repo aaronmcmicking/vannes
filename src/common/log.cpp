@@ -4,7 +4,7 @@
 #include <string>
 #include <sstream>
 
-#include "log.hpp"
+#include <vannes/common/log.hpp>
 
 namespace VNES_LOG {
 

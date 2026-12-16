@@ -14,9 +14,9 @@ https://github.com/NicholasTerek/NES/
 Modifications Copyright (c) 2026 Aaron McMicking
 */
 
-#include "RAM.hpp"
-#include "../../cartridge/cartridge.hpp"
-#include "../../common/typedefs.hpp"
+#include <vannes/RAM.hpp>
+#include <vannes/cartridge.hpp>
+#include <vannes/common/typedefs.hpp>
 
 class PPU{
     public:

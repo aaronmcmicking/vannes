@@ -1,4 +1,5 @@
-#include "Controller.hpp"
+#include <vannes/Controller.hpp>
+#include <raylib.h>
 
 Controller::Controller(){
     using namespace VNES_LOG;

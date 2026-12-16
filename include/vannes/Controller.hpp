@@ -1,8 +1,7 @@
 #pragma once
 
-#include <raylib.h>
 #include <cstdint>
-#include "../common/log.hpp"
+#include <vannes/common/log.hpp>
 
 typedef enum ControllerType{
     KEYBOARD = 0,

@@ -1,9 +1,9 @@
 #include <iostream>
 #include <sstream>
 #include <algorithm>
-#include "include/CPU.hpp"
-#include "../common/nes_assert.hpp"
-#include "../common/log.hpp"
+#include <vannes/CPU.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/common/log.hpp>
 
 CPU::CPU(RAM& _ram, PPU& _ppu): ram {_ram}, ppu {_ppu}{
     VNES_LOG::LOG(VNES_LOG::INFO, "Constructing CPU...");

@@ -1,7 +1,7 @@
-#include "include/RAM.hpp"
-#include "../controllers/Controller.hpp"
-#include "../common/nes_assert.hpp"
-#include "../common/log.hpp"
+#include <vannes/RAM.hpp>
+#include <vannes/Controller.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/common/log.hpp>
 #include <stdlib.h>
 #include <fstream>
 #include <stdio.h> // FILE* cause i dont like fstream 

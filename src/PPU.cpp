@@ -12,8 +12,8 @@ https://github.com/NicholasTerek/NES/
 Modifications Copyright (c) 2026 Aaron McMicking
 */
 
-#include "include/PPU.hpp"
-#include "../common/log.hpp"
+#include <vannes/PPU.hpp>
+#include <vannes/common/log.hpp>
 #include <algorithm>
 #include <iostream>
 

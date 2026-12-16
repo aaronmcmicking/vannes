@@ -3,8 +3,8 @@
 // see https://9bitworkshop.com/blog/platforms/nintendo-nes.md.html
 
 #include <stdint.h>
-#include "../../cartridge/cartridge.hpp"
-#include "../../controllers/Controller.hpp"
+#include <vannes/cartridge.hpp>
+#include <vannes/Controller.hpp>
 //#include "../../core/include/PPU.hpp"
 
 class RAM{

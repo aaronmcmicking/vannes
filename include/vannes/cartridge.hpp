@@ -4,9 +4,9 @@
 #include <vector>
 #include <optional>
 #include <array>
-#include "../mappers/Mapper.hpp"
+#include <vannes/Mapper.hpp>
 #include <memory>
-#include "header.hpp"
+#include <vannes/header.hpp>
 
 /*
  * Follows iNES and NES2.0 standards, but does not implement all features. 

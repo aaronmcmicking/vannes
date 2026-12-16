@@ -1,10 +1,10 @@
 #include <exception>
-#include "../common/log.hpp"
-#include "../common/nes_assert.hpp"
+#include <vannes/common/log.hpp>
+#include <vannes/common/nes_assert.hpp>
 #include <fstream>
 #include <inttypes.h>
 #include <iostream>
-#include "header.hpp"
+#include <vannes/header.hpp>
 
 
 // dummy header

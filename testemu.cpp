@@ -14,14 +14,14 @@ Modifications Copyright (c) 2026 Aaron McMicking
 
 #include <iostream>
 
-#include "core/include/RAM.hpp"
-#include "core/include/CPU.hpp"
-#include "common/log.hpp"
-#include "common/util.hpp"
-#include "common/nes_assert.hpp"
-#include "cartridge/cartridge.hpp"
-#include "mappers/Mapper000.hpp"
-#include "controllers/Controller.hpp"
+#include <vannes/common/log.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/Controller.hpp>
+#include <vannes/cartridge.hpp>
+#include <vannes/RAM.hpp>
+#include <vannes/CPU.hpp>
+#include <vannes/APU.hpp>
+#include <vannes/PPU.hpp>
 
 #include <chrono>
 #include <ostream>
@@ -75,8 +75,8 @@ int main(){
     SetTargetFPS(TARGET_FPS);
 
 
-    //Texture2D text = LoadTexture("default_texture_768x720.png");
-    Texture2D text = LoadTexture("default_texture_256x240.png");
+    //Texture2D text = LoadTexture("textures/default_texture_768x720.png");
+    Texture2D text = LoadTexture("textures/default_texture_256x240.png");
 
     std::vector<std::uint8_t> pixels(NES_WIDTH*NES_HEIGHT * 3);
 

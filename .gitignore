@@ -1,20 +1,12 @@
-# binaries
-vannes  
-testemu
-
 # build
 build/
 
 # testing
-build.sh
-rom_src
-!testemu.cpp
 **/*.log
 **/*.dump
+deprecated/
 
 roms/*
 **/*.nes
 **/*.hex
-
-TODO.md
 

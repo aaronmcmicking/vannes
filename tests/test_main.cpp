@@ -2,14 +2,14 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
-#include "../core/include/RAM.hpp"
-#include "../core/include/CPU.hpp"
-#include "../core/include/PPU.hpp"
-#include "../core/include/APU.hpp"
-#include "../cartridge/cartridge.hpp"
-#include "../mappers/Mapper.hpp"
-#include "../mappers/Mapper000.hpp"
-#include "../controllers/Controller.hpp"
+#include <vannes/common/log.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/Controller.hpp>
+#include <vannes/cartridge.hpp>
+#include <vannes/RAM.hpp>
+#include <vannes/CPU.hpp>
+#include <vannes/APU.hpp>
+#include <vannes/PPU.hpp>
 
 
 TEST_CASE("Check doctest.h fetched") {

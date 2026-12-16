@@ -6,10 +6,11 @@
 #include <ios>
 #include <iostream>
 #include <memory>
-#include "cartridge.hpp"
-#include "../common/log.hpp"
-#include "../common/nes_assert.hpp"
-#include "../mappers/Mapper000.hpp"
+#include <vannes/cartridge.hpp>
+#include <vannes/common/log.hpp>
+#include <vannes/common/nes_assert.hpp>
+#include <vannes/Mapper000.hpp>
+#include <vannes/header.hpp>
 //#include "../mappers/mapper_includes.hpp"
 
 Cartridge::Cartridge(std::string filename): mapper {nullptr} {
