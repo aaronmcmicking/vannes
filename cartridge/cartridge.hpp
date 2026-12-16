@@ -6,7 +6,7 @@
 #include <array>
 #include "../mappers/Mapper.hpp"
 #include <memory>
-#include "header.cpp"
+#include "header.hpp"
 
 /*
  * Follows iNES and NES2.0 standards, but does not implement all features. 

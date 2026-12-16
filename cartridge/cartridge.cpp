@@ -1,5 +1,3 @@
-#pragma once
-
 #include <algorithm>
 #include <bitset>
 #include <cmath>
@@ -11,7 +9,8 @@
 #include "cartridge.hpp"
 #include "../common/log.hpp"
 #include "../common/nes_assert.hpp"
-#include "../mappers/mapper_includes.hpp"
+#include "../mappers/Mapper000.hpp"
+//#include "../mappers/mapper_includes.hpp"
 
 Cartridge::Cartridge(std::string filename): mapper {nullptr} {
     load_rom(filename);

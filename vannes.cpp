@@ -1,13 +1,22 @@
 #include <iostream>
 
-#include "core/RAM.cpp"
-#include "core/CPU.cpp"
 #include "common/log.hpp"
-#include "common/util.hpp"
 #include "common/nes_assert.hpp"
-#include "cartridge/cartridge.cpp"
-#include "mappers/Mapper000.cpp"
-#include "controllers/Controller.cpp"
+#include "controllers/Controller.hpp"
+#include "cartridge/cartridge.hpp"
+#include "core/include/RAM.hpp"
+#include "core/include/CPU.hpp"
+#include "core/include/APU.hpp"
+#include "core/include/PPU.hpp"
+
+//#include "core/RAM.cpp"
+//#include "core/CPU.cpp"
+//#include "common/log.hpp"
+//#include "common/util.hpp"
+//#include "common/nes_assert.hpp"
+//#include "cartridge/cartridge.cpp"
+//#include "mappers/Mapper000.cpp"
+//#include "controllers/Controller.cpp"
 
 #include <chrono>
 #include <ostream>
@@ -26,10 +35,11 @@ void parse_args(int argc, char** argv, std::string& rom_filename){
         if(variable == "rom"){
             rom_filename = value;
         }else if(variable == "log_level"){
-            VNES_LOG::log_level = (VNES_LOG::Severity)std::atoi(value.c_str());
+            assert(0 && "reimplement me");
+            //VNES_LOG::log_level = (VNES_LOG::Severity)std::atoi(value.c_str());
         }else if(variable == "log_to_file"){
-            VNES_LOG::file_out = (value == "1");
-            //if(value == "1"){ VNES_LOG::file_out = true; }
+            assert(0 && "reimplement me");
+            //VNES_LOG::file_out = (value == "1");
         }else{
             VNES_LOG::LOG(VNES_LOG::FATAL, "Unknown argument '%s'", variable.c_str());
             VNES_ASSERT(0 && "Bad argument");
@@ -77,7 +87,7 @@ int main(int argc, char** argv){
     PPU ppu = PPU(cart, ram);
     CPU cpu = CPU(ram, ppu);
 
-    log_level = INFO;
+    VNES_LOG::set_log_level(INFO);
 
     // for nestest.nes
     //ram.write(0x0002, 0);

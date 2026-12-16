@@ -1,6 +1,7 @@
 #pragma once
 
 #include <raylib.h>
+#include <cstdint>
 #include "../common/log.hpp"
 
 typedef enum ControllerType{

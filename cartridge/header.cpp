@@ -1,5 +1,3 @@
-#pragma once
-
 #include <exception>
 #include "../common/log.hpp"
 #include "../common/nes_assert.hpp"

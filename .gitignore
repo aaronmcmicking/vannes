@@ -1,7 +1,11 @@
 # binaries
 vannes  
 
+# build
+build/
+
 # testing
+build.sh
 rom_src
 **/*test*
 !testemu.cpp
@@ -14,3 +18,4 @@ roms/*
 **/*.hex
 
 TODO.md
+

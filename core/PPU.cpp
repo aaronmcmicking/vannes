@@ -1,5 +1,3 @@
-#pragma once
-
 /*
 Implementation details of this PPU borrow heavily from Nicholas Terek's NES
 emulator. See his project at https://github.com/NicholasTerek/NES.
@@ -17,6 +15,7 @@ Modifications Copyright (c) 2026 Aaron McMicking
 #include "include/PPU.hpp"
 #include "../common/log.hpp"
 #include <algorithm>
+#include <iostream>
 
 PPU::PPU(Cartridge& _cart, RAM& _ram): ram {_ram}, cart {_cart} { 
     VNES_LOG::LOG(VNES_LOG::INFO, "Constructing PPU");

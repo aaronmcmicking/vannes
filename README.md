@@ -16,3 +16,11 @@ To do:
     - APU
     - Player input
 
+
+## Build
+```
+mkdir build
+cmake -B build -G Ninja
+cd build
+ninja
+```
