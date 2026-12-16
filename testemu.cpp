@@ -14,14 +14,14 @@ Modifications Copyright (c) 2026 Aaron McMicking
 
 #include <iostream>
 
-#include "core/RAM.cpp"
-#include "core/CPU.cpp"
+#include "core/include/RAM.hpp"
+#include "core/include/CPU.hpp"
 #include "common/log.hpp"
 #include "common/util.hpp"
 #include "common/nes_assert.hpp"
-#include "cartridge/cartridge.cpp"
-#include "mappers/Mapper000.cpp"
-#include "controllers/Controller.cpp"
+#include "cartridge/cartridge.hpp"
+#include "mappers/Mapper000.hpp"
+#include "controllers/Controller.hpp"
 
 #include <chrono>
 #include <ostream>
@@ -56,7 +56,7 @@ int main(){
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
     const int TARGET_FPS = 60;
 
-    VNES_LOG::log_level = VNES_LOG::Severity::WARN;
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
 
     //std::string rom_filename {"roms/Super Mario Bros. (Japan, USA).nes"};
     std::string rom_filename {"roms/nestest.nes"};

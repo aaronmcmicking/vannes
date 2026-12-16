@@ -1,5 +1,6 @@
 # binaries
 vannes  
+testemu
 
 # build
 build/
@@ -7,9 +8,7 @@ build/
 # testing
 build.sh
 rom_src
-**/*test*
 !testemu.cpp
-**/*.txt
 **/*.log
 **/*.dump
 
