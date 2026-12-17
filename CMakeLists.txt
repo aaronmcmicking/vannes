@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.23)
 
+# build/generate compile_commands.json for LSPs
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 project(vannes LANGUAGES CXX)
+
 
 ###############
 # Command line options
@@ -28,6 +32,17 @@ target_compile_options(project_options INTERFACE
 if(SANITIZE)
 target_compile_options(project_options INTERFACE -fsanitize)
 endif()
+
+
+###############
+# glob sources 
+###############
+file(GLOB all_src
+        "${PROJECT_SOURCE_DIR}/src/*.cpp"
+        "${PROJECT_SOURCE_DIR}/src/common/*.cpp"
+        "${PROJECT_SOURCE_DIR}/src/mappers/*.cpp"
+)
+
 
 ###############
 # vannes
@@ -115,6 +130,11 @@ add_executable(tests
 target_include_directories(tests
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_directories(tests
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 set_property(TARGET tests PROPERTY CXX_STANDARD 20)
