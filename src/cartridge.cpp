@@ -50,12 +50,12 @@ void Cartridge::load_dummy_rom(){
     // PRG ROM
     prg_rom.clear();
     prg_rom.resize(prg_rom_size_bytes);
-    std::fill(prg_rom.begin(), prg_rom.end(), 1);
+    std::fill(prg_rom.begin(), prg_rom.end(), 0xEA); // NOP
 
     // CHR ROM
     chr_rom.clear();
     chr_rom.resize(chr_rom_size_bytes);
-    std::fill(chr_rom.begin(), chr_rom.end(), 2);
+    std::fill(chr_rom.begin(), chr_rom.end(), 0);
     
 
     VNES_LOG::LOG(VNES_LOG::DEBUG, "Finished constructing dummy cartridge");

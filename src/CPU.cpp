@@ -128,7 +128,7 @@ uint16_t CPU::read_nmi_vec(){
 }
 
 void CPU::write_reset_vec(uint16_t data){
-	VNES_LOG::LOG(VNES_LOG::WARN, "write_reset_vec(): Check that I'm implemented correctly!");
+	//VNES_LOG::LOG(VNES_LOG::WARN, "write_reset_vec(): Check that I'm implemented correctly!");
     write_mem(RAM::VEC_ADDR::RESET_VEC, (uint8_t)data); // LB
     write_mem(RAM::VEC_ADDR::RESET_VEC + 1, (uint8_t)(data >> 8)); // HB
 }
@@ -325,6 +325,10 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             addr |= (read_mem(++zpg_ptr) << 8);
 			break;
 		case INDY:
+            // This seems incorrect: 
+            // see '(d),y Indirect indexed'
+            //  https://www.nesdev.org/wiki/CPU_addressing_modes#Zero_page_read
+            LOG(ERROR, "INDY addressing seems incorrectly implemented. See NesDev page in above comment");
             zpg_ptr = read_mem(++program_counter);
             add_cycle_if_page_crossed(zpg_ptr, index_Y, mode, page_crossing_modes);
             zpg_ptr += index_Y;
@@ -340,10 +344,12 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
 		case ZPGX:
             addr |= read_mem(++program_counter);
             addr += index_X;
+            // mod 256 needed?
 			break;
 		case ZPGY:
             addr |= read_mem(++program_counter);
             addr += index_Y;
+            // mod 256 needed?
 			break;
         default:
             LOG(FATAL, "Tried to fetch address with bad addressing mode! Bad mode was %c", mode);

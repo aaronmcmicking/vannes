@@ -11,6 +11,8 @@
 #include <vannes/APU.hpp>
 #include <vannes/PPU.hpp>
 
+#include "test_cpu.cpp"
+
 
 TEST_CASE("Check doctest.h fetched") {
     CHECK(1 + 1 == 2);
