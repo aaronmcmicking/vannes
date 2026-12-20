@@ -56,10 +56,11 @@ int main(){
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
     const int TARGET_FPS = 60;
 
-    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    //VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
 
     //std::string rom_filename {"roms/Super Mario Bros. (Japan, USA).nes"};
-    std::string rom_filename {"roms/nestest.nes"};
+    std::string rom_filename {"../roms/nestest.nes"};
 
     Controller controller = Controller(KEYBOARD);
     Cartridge cart = Cartridge(rom_filename);
@@ -76,7 +77,7 @@ int main(){
 
 
     //Texture2D text = LoadTexture("textures/default_texture_768x720.png");
-    Texture2D text = LoadTexture("textures/default_texture_256x240.png");
+    Texture2D text = LoadTexture("../textures/default_texture_256x240.png");
 
     std::vector<std::uint8_t> pixels(NES_WIDTH*NES_HEIGHT * 3);
 

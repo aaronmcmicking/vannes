@@ -41,7 +41,7 @@ class RAM{
          * 0x4000 - 0x400F: APU registers
          * 0x4010 - 0x4017: DMC, joystick, APU registers
          * 0x4018 - 0x401A: Unused (scrapped functionality), sometimes testing registers (disabled in real use)
-         * 0x4020 - 0x5FFF: Cartridge (maybe mapper registers)
+         * 0x4020 - 0x5FFF: Cartridge (maybe mapper registers). Apparently very very rarely used. For one opinion: https://old.reddit.com/r/EmuDev/s/TNszWcdqzk
          * 0x6000 - 0x7FFF: Cartridge RAM (may be bank-switched, battery-backed)
          * 0x8000 - 0xFFFF: Cartridge ROM (may be bank-switched)
          * 0xFFFA - 0xFFFB: NMI Vector

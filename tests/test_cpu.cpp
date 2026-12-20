@@ -21,9 +21,31 @@ typedef struct CPU_STATE{
         uint8_t accumulator;
         uint8_t index_X;
         uint8_t index_Y;
-        uint8_t status;
 
-        bool operator==(const CPU_STATE&) const = default;
+        // probably how status register/flags should be implemented in CPU.cpp
+        union{
+            uint8_t status              : 8;
+            struct{
+                uint8_t carry_f				: 1;
+                uint8_t zero_f				: 1;
+                uint8_t interrupt_disable_f : 1;
+                uint8_t decimal_f	        : 1;
+                uint8_t b_flag_f	        : 1;
+                uint8_t _unused_f           : 1;
+                uint8_t overflow_f	        : 1;
+                uint8_t negative_f	        : 1;
+            }flags;
+        };
+
+        bool operator==(const CPU_STATE& other) const {
+			return 
+                program_counter == other.program_counter
+                && stack_pointer == other.stack_pointer
+                && accumulator == other.accumulator
+                && index_X == other.index_X
+                && index_Y == other.index_Y
+                && status == other.status;
+        }
 
         void print() const{
             printf("PC:%4x A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, accumulator, index_X, index_Y, status, stack_pointer);
@@ -55,22 +77,35 @@ void load_program_and_power_up(CPU& cpu, program_t& program){
     cpu.power_up(); // reseting doesn't initialize everything (ex. stack pointer)
 }
 
+void print_states(CPU_STATE const& exp_state, CPU_STATE const& state){
+    std::cout << "expected:\t";
+    exp_state.print();
+    std::cout << std::endl << "actual:\t\t";
+    state.print();
+    std::cout << std::endl;
+}
+
 TEST_CASE("CPU LDA"){
 
-    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
     Controller controller = Controller(KEYBOARD);
     Cartridge cart = Cartridge(); // dummy cartridge
     RAM ram = RAM(cart, controller);
     PPU ppu = PPU(cart, ram);
     CPU cpu = CPU(ram, ppu);
 
-    // LDA_IMM
-    // TODO check status flags
-    uint8_t lda_value = 0x17;
-    CPU_STATE exp_state = CPU_STATE(cpu);
-    exp_state.program_counter = 0x8002;
-    exp_state.accumulator = lda_value;
+    auto set_expected_state = [](CPU_STATE& exp_state, uint16_t pc, uint8_t acc){
+        exp_state.program_counter = pc;
+        exp_state.accumulator = acc;
+        exp_state.flags.zero_f = (acc == 0);
+        exp_state.flags.negative_f = (acc & 0x80) ? 1 : 0;  // logical operation places result in bit[0]
+    };
 
+    // LDA_IMM
+    uint8_t lda_value = 0x8D;
+    uint16_t program_counter = 0x8002;
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
     program_t program {{
         {RAM::VEC_ADDR::RESET_VEC, 0x00},
         {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
@@ -81,24 +116,14 @@ TEST_CASE("CPU LDA"){
     };
     load_program_and_power_up(cpu, program);
     cpu.step();
-
     CPU_STATE state = CPU_STATE(cpu);
-
-    CHECK(cpu.accumulator == lda_value);
     CHECK(state == exp_state);
-    //std::cout << "state:\t\t";
-    //state.print();
-    //std::cout << "exp_state:\t";
-    //exp_state.print(); 
-
 
     // LDA_ABS
-    // TODO check status flags
     lda_value = 0x18;
+    program_counter = 0x8003;
     exp_state = CPU_STATE(cpu);
-    exp_state.program_counter = 0x8003;
-    exp_state.accumulator = lda_value;
-
+    set_expected_state(exp_state, program_counter, lda_value);
     program  = {{
         {RAM::VEC_ADDR::RESET_VEC, 0x00},
         {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
@@ -112,10 +137,192 @@ TEST_CASE("CPU LDA"){
     };
     load_program_and_power_up(cpu, program);
     cpu.step();
-
     state = CPU_STATE(cpu);
-
-    CHECK(cpu.accumulator == lda_value);
     CHECK(state == exp_state);
 
+
+    // LDA_ABSX
+    uint8_t x_value = 0x38;
+    lda_value = 0xDE;
+    uint8_t imm_value_low = 0x15;
+    uint8_t imm_value_high = 0xC8;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    program_counter = 0x8005;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_X = x_value;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::LDA_ABSX},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+
+        {imm_addr + x_value, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    print_states(exp_state, state);
+    
+
+    // LDA_ABSY
+    uint8_t y_value = 0x21;
+    lda_value = 0xA1;
+    imm_value_low = 0x05;
+    imm_value_high = 0xE0;
+    imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    program_counter = 0x8005;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_Y = y_value;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+
+        {0x8002, CPU::OPCODE::LDA_ABSY},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+
+        {imm_addr + y_value, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // LDA_ZPG
+    lda_value = 0xCC;
+    imm_value_low = 0x05;
+    program_counter = 0x8002;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_ZPG},
+        {0x8001, imm_value_low},
+
+        {imm_value_low, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+
+    // LDA_ZPGX
+    lda_value = 0xAA;
+    imm_value_low = 0x05;
+    x_value = 0x29;
+    program_counter = 0x8004;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_X = x_value;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::LDA_ZPGX},
+        {0x8003, imm_value_low},
+
+        {imm_value_low + x_value, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // LDA_INDX
+    lda_value = 0x37;
+    imm_value_low = 0x50;
+    uint8_t zpg_value_low = 0x23;
+    uint8_t zpg_value_high = 0x64;
+    uint16_t zpg_addr = (static_cast<uint16_t>(zpg_value_high) << 8) | zpg_value_low;
+    x_value = 0x10;
+    program_counter = 0x8004;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_X = x_value;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::LDA_INDX},
+        {0x8003, imm_value_low},
+
+        {imm_value_low + x_value, zpg_value_low},
+        {imm_value_low + x_value + 1, zpg_value_high},
+
+        {zpg_addr, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+
+    // LDA_INDY
+    lda_value = 0x37;
+    imm_value_low = 0x50;
+    zpg_value_low = 0x87;
+    zpg_value_high = 0x6E;
+    zpg_addr = (static_cast<uint16_t>(zpg_value_high) << 8) | zpg_value_low;
+    y_value = 0x3E;
+    program_counter = 0x8004;
+    exp_state = CPU_STATE(cpu);
+    set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_Y = y_value;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+
+        {0x8002, CPU::OPCODE::LDA_INDY},
+        {0x8003, imm_value_low},
+
+        {imm_value_low, zpg_value_low},
+        {imm_value_low + 1, zpg_value_high},
+
+        {zpg_addr + y_value, lda_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
 }
+
