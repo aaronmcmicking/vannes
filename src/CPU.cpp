@@ -1841,7 +1841,7 @@ void CPU::PHA(){
 }
 
 void CPU::PHP(){
-    push_stack(status_as_int() | 0b00010000); // set b_flag as push occurs, but don't modify the actual register
+    push_stack(status_as_int() | 0b0011'0000); // set unused bit and b_flag as push occurs, but don't modify the actual register
 }
 
 void CPU::PLA(){
