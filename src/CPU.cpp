@@ -321,7 +321,7 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
 		case INDX:
             zpg_ptr = read_mem(++program_counter);
             zpg_ptr += index_X;
-            addr |= read_mem(zpg_ptr);
+            addr = read_mem(zpg_ptr);
             addr |= (read_mem(++zpg_ptr) << 8);
 			break;
 		case INDY:
@@ -2089,10 +2089,21 @@ void CPU::RTS(){
 void CPU::branch(bit condition){
     if(condition){
         VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): took branch");
-        int8_t rel_addr = fetch_address(REL);
+        int8_t rel_addr = static_cast<int8_t>(fetch_address(REL));
+        VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): pc is 0x%4x, relative offset is %d", program_counter, rel_addr);
         frame_cycles++; // add cycle if branch taken
         add_cycle_if_page_crossed(program_counter - 1, rel_addr, REL, AddrModeVec{REL}); // add cycle if branch crosses page
-        program_counter += rel_addr;
+        
+        // rel_addr is a signed (2's complement) 8-bit integer denoting the offset
+        // from the instruction after the Branch operand
+        // ie:          operand (-3) v v next instruction
+        //      8000: 00 00 00 00 BCC FD 00
+        //                      ^ target
+        int32_t pc_signed = static_cast<int32_t>(program_counter);
+        pc_signed += static_cast<int32_t>(rel_addr);
+        program_counter = static_cast<uint16_t>(pc_signed);
+        VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): program_counter is 0x%4x after branch() (step() will increment 1 byte forward after branch() returns)", program_counter);
+
     }else{
         VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): did NOT take branch");
         program_counter++;

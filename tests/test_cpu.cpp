@@ -1134,7 +1134,7 @@ TEST_CASE("CPU TAX"){
     CHECK(state == exp_state);
 }
 
-TEST_CASE("CPU TAX"){
+TEST_CASE("CPU TAY"){
     // Transfer Accumulator to Y
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     Controller controller = Controller(KEYBOARD);
@@ -1477,5 +1477,1555 @@ TEST_CASE("CPU INC"){
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(0x0200) == 0);
 
-    CHECK(!"Implement ABSX, ZPG, ZPGX for ICN");
+    // LDA_ABSX
+    uint8_t x_value = 0x38;
+    mem_value = 0xDE;
+    uint8_t imm_value_low = 0x15;
+    uint8_t imm_value_high = 0xC8;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    //program_counter = 0x8005;
+    exp_state = CPU_STATE(cpu);
+    //set_expected_state(exp_state, program_counter, lda_value);
+    exp_state.index_X = x_value;
+    exp_state.program_counter = 0x8005;
+    exp_state.flags.negative_f = (mem_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = 0;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::INC_ABSX},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+
+        {imm_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr+x_value) == mem_value+1);
+    //print_states(exp_state, state);
+
+    // INC_ZPG
+    mem_value = 0xCC;
+    imm_value_low = 0x05;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.negative_f = (mem_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = 0;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::INC_ZPG},
+        {0x8001, imm_value_low},
+
+        {imm_value_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low) == mem_value+1);
+    //print_states(exp_state, state);
+
+
+    // INC_ZPGX
+    mem_value = 0xAA;
+    imm_value_low = 0x05;
+    x_value = 0x29;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (mem_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = 0;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::INC_ZPGX},
+        {0x8003, imm_value_low},
+
+        {imm_value_low + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low+x_value) == mem_value+1);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU INX"){
+    // Increment Index X
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    uint8_t x_value = 0x7F; // adding 1 rolls to negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value+1) ? 0 : 1;
+    exp_state.index_X = x_value+1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::INX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+
+    x_value = 0xFF; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value+1) ? 0 : 1;
+    exp_state.index_X = x_value+1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::INX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    x_value = 0x47; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value+1) ? 0 : 1;
+    exp_state.index_X = x_value+1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::INX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+}
+
+TEST_CASE("CPU INY"){
+    // Increment Index Y
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    uint8_t y_value = 0x7F; // adding 1 rolls to negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value+1) ? 0 : 1;
+    exp_state.index_Y = y_value+1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::INY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+
+    y_value = 0xFF; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value+1) ? 0 : 1;
+    exp_state.index_Y = y_value+1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::INY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    y_value = 0x47; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value+1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value+1) ? 0 : 1;
+    exp_state.index_Y = y_value+1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::INY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+}
+
+TEST_CASE("CPU DEC"){
+    // Decrement memory by 1
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // DEC_ABS
+    uint8_t mem_value = 0x00; // subtracting 1 rolls to negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (mem_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(mem_value-1) ? 0 : 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::DEC_ABS},
+        {0x8001, 0x00},
+        {0x8002, 0x02},
+
+        {0x0200, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(0x0200) == static_cast<uint8_t>(mem_value-1));
+
+    mem_value = 0x01; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (mem_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(mem_value-1) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::DEC_ABS},
+        {0x8001, 0x00},
+        {0x8002, 0x02},
+
+        {0x0200, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(0x0200) == 0);
+
+    // DEC_ABSX
+    uint8_t x_value = 0x38;
+    mem_value = 0xDE;
+    uint8_t imm_value_low = 0x15;
+    uint8_t imm_value_high = 0xC8;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    exp_state = CPU_STATE(cpu);
+    exp_state.index_X = x_value;
+    exp_state.program_counter = 0x8005;
+    exp_state.flags.negative_f = (mem_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(mem_value-1) ? 0 : 1;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::DEC_ABSX},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+
+        {imm_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr+x_value) == mem_value-1);
+    //print_states(exp_state, state);
+
+    // DEC_ZPG
+    mem_value = 0xCC;
+    imm_value_low = 0x05;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.negative_f = (mem_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(mem_value-1) ? 0 : 1;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::DEC_ZPG},
+        {0x8001, imm_value_low},
+
+        {imm_value_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low) == mem_value-1);
+    //print_states(exp_state, state);
+
+    // DEC_ZPGX
+    mem_value = 0xAA;
+    imm_value_low = 0x05;
+    x_value = 0x29;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (mem_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(mem_value-1) ? 0 : 1;
+    program  = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+
+        {0x8002, CPU::OPCODE::DEC_ZPGX},
+        {0x8003, imm_value_low},
+
+        {imm_value_low + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low+x_value) == mem_value-1);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU DEX"){
+    // Increment Index X
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    uint8_t x_value = 0x00; 
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value-1) ? 0 : 1;
+    exp_state.index_X = x_value-1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::DEX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+
+    x_value = 0x01; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value-1) ? 0 : 1;
+    exp_state.index_X = x_value-1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::DEX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    x_value = 0x47; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (x_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value-1) ? 0 : 1;
+    exp_state.index_X = x_value-1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::DEX_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+}
+
+TEST_CASE("CPU DEY"){
+    // Increment Index Y
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    uint8_t y_value = 0x7F; // adding 1 rolls to negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value-1) ? 0 : 1;
+    exp_state.index_Y = y_value-1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::DEY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+
+    y_value = 0xFF; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value-1) ? 0 : 1;
+    exp_state.index_Y = y_value-1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::DEY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    y_value = 0x47; 
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.negative_f = (y_value-1) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value-1) ? 0 : 1;
+    exp_state.index_Y = y_value-1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::DEY_IMPL},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+}
+
+TEST_CASE("CPU STA"){
+    // Store Accumulator in Memory
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // STA_ABS
+    uint8_t lda_value = 0x8D;
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8005;
+    exp_state.accumulator = lda_value;
+    exp_state.flags.negative_f = (lda_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(lda_value) ? 0 : 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::STA_ABS},
+        {0x8003, 0x5A},
+        {0x8004, 0x04},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(0x045A) == lda_value);
+
+    // STA_ABSX
+    lda_value = 0x8D;
+    uint8_t x_value = 0x55;
+    uint8_t imm_value_low = 0x5A;
+    uint8_t imm_value_high = 0x04;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8007;
+    exp_state.accumulator = lda_value;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+        {0x8004, CPU::OPCODE::STA_ABSX},
+        {0x8005, imm_value_low},
+        {0x8006, imm_value_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr + x_value) == lda_value);
+    //print_states(exp_state, state);
+
+    // STA_ABSX
+    lda_value = 0x8D;
+    uint8_t y_value = 0x6D;
+    imm_value_low = 0x72;
+    imm_value_high = 0x06;
+    imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8007;
+    exp_state.accumulator = lda_value;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (y_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::LDY_IMM},
+        {0x8003, y_value},
+        {0x8004, CPU::OPCODE::STA_ABSY},
+        {0x8005, imm_value_low},
+        {0x8006, imm_value_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr + y_value) == lda_value);
+    //print_states(exp_state, state);
+    
+    // STA_ZPG
+    lda_value = 0x50;
+    imm_value_low = 0xE4;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004;
+    exp_state.accumulator = lda_value;
+    exp_state.flags.negative_f = (lda_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(lda_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::STA_ZPG},
+        {0x8003, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low) == lda_value);
+    //print_states(exp_state, state);
+    
+    // STA_ZPGX
+    lda_value = 0x4E;
+    imm_value_low = 0xA0;
+    x_value = 0x22;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.accumulator = lda_value;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+        {0x8004, CPU::OPCODE::STA_ZPGX},
+        {0x8005, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low + x_value) == lda_value);
+    //print_states(exp_state, state);
+    
+    // STA_INDX
+    lda_value = 0x32;
+    imm_value_low = 0x83;
+    x_value = 0x95;
+    uint8_t dest_addr_low = 0xF0;
+    uint8_t dest_addr_high = 0x05;
+    uint16_t dest_addr = static_cast<uint16_t>(dest_addr_high) << 8 | dest_addr_low;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.accumulator = lda_value;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+        
+        {0x8004, CPU::OPCODE::STA_INDX},
+        {0x8005, imm_value_low},
+
+        {imm_value_low + x_value, dest_addr_low},
+        {imm_value_low + x_value + 1, dest_addr_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(dest_addr) == lda_value);
+    //print_states(exp_state, state);
+    
+    // STA_INDY
+    lda_value = 0x7F;
+    imm_value_low = 0x4F;
+    y_value = 0xCA;
+    dest_addr_low = 0x33;
+    dest_addr_high = 0x06;
+    dest_addr = static_cast<uint16_t>(dest_addr_high) << 8 | dest_addr_low;
+
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.accumulator = lda_value;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (y_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, lda_value},
+        {0x8002, CPU::OPCODE::LDY_IMM},
+        {0x8003, y_value},
+        
+        {0x8004, CPU::OPCODE::STA_INDY},
+        {0x8005, imm_value_low},
+
+        {imm_value_low, dest_addr_low},
+        {imm_value_low + 1, dest_addr_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(dest_addr + y_value) == lda_value);
+    //print_states(exp_state, state);
+    
+}
+
+TEST_CASE("CPU STX"){
+    // Store X in Memory
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // STX_ABS
+    uint8_t x_value = 0x8D;
+    uint8_t imm_value_low = 0xA5;
+    uint8_t imm_value_high = 0x02;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8005;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::STX_ABS},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr) == x_value);
+
+    // STX_ZPG
+    x_value = 0xFF;
+    imm_value_low = 0xC1;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::STX_ZPG},
+        {0x8003, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low) == x_value);
+
+    // STX_ZPGY
+    x_value = 0x77;
+    uint8_t y_value = 0x22;
+    imm_value_low = 0xAA;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.index_X = x_value;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (y_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDX_IMM},
+        {0x8001, x_value},
+        {0x8002, CPU::OPCODE::LDY_IMM},
+        {0x8003, y_value},
+        {0x8004, CPU::OPCODE::STX_ZPGY},
+        {0x8005, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low + y_value) == x_value);
+}
+
+TEST_CASE("CPU STY"){
+    // Store Y in Memory
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // STY_ABS
+    uint8_t y_value = 0x8D;
+    uint8_t imm_value_low = 0xA5;
+    uint8_t imm_value_high = 0x02;
+    uint16_t imm_addr = (static_cast<uint16_t>(imm_value_high) << 8) | imm_value_low;
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8005;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (y_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value) ? 0 : 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::STY_ABS},
+        {0x8003, imm_value_low},
+        {0x8004, imm_value_high},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_addr) == y_value);
+
+    // STY_ZPG
+    y_value = 0xFF;
+    imm_value_low = 0xC1;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (y_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(y_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::STY_ZPG},
+        {0x8003, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low) == y_value);
+
+    // STY_ZPGX
+    y_value = 0x77;
+    uint8_t x_value = 0x22;
+    imm_value_low = 0xAA;
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.index_Y = y_value;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (x_value) & 0x80 ? 1 : 0;
+    exp_state.flags.zero_f = static_cast<uint8_t>(x_value) ? 0 : 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDY_IMM},
+        {0x8001, y_value},
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+        {0x8004, CPU::OPCODE::STY_ZPGX},
+        {0x8005, imm_value_low},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(imm_value_low + x_value) == y_value);
+}
+
+TEST_CASE("CPU BCC"){
+    // Branch on Carry clear
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+
+    // branch taken, positive relative addr
+    /*
+     * Verified expected behaviour with visual6502.org
+     * 0000: 18 90 03 00 00 00 a9 02
+     */
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t lda_value = 0x02;
+    uint8_t branch_offset = static_cast<uint8_t>(static_cast<int8_t>(3));
+    exp_state.program_counter = 0x8003 + branch_offset + 2; // +2 for LDA
+    exp_state.flags.carry_f = 0;
+    exp_state.accumulator = lda_value;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::CLC_IMPL}, // CLC
+        {0x8001, CPU::OPCODE::BCC_REL}, // BCC
+        {0x8002, static_cast<uint8_t>(branch_offset)}, // offset = 3
+        //{0x8003, 0x00},
+        //{0x8004, 0x00},
+        //{0x8005, 0x00},
+        {0x8006, CPU::OPCODE::LDA_IMM}, // LDA_IMM
+        {0x8007, lda_value}, // lda value = 2
+
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    REQUIRE(cpu.carry_f == 0);
+    cpu.step();
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch taken, negative relative address
+    /*
+     * Verified expected behaviour with visual6502.org
+     * 0000: 18 90 07 00 00 00 00 00 00 00 90 f7
+     */
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::CLC_IMPL},
+
+        {0x8001, CPU::OPCODE::BCC_REL},
+        {0x8002, 0x07},
+
+        {0x800A, CPU::OPCODE::BCC_REL},
+        {0x800B, 0xf7},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    cpu.step();
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch not taken
+    /*
+     * Verified expected behaviour with visual6502.org
+     *  0000: a9 01 69 ff 90 05
+     */
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8006;
+    exp_state.accumulator = 0x00; // 0xFF + 0x01 = 0x00 (carry = 1)
+    exp_state.flags.carry_f = 1;
+    exp_state.flags.zero_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x01},
+
+        {0x8002, CPU::OPCODE::ADC_IMM},
+        {0x8003, 0xFF},
+
+        {0x8004, CPU::OPCODE::BCC_REL},
+        {0x8005, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    cpu.step();
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BCS"){
+    // Branch on Carry set
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8003;
+    exp_state.flags.carry_f = 0;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::CLC_IMPL}, // CLC
+        {0x8001, CPU::OPCODE::BCS_REL}, // BCC
+        {0x8002, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    REQUIRE(cpu.carry_f == 0);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x800B;
+    exp_state.accumulator = 0x00; // 0xFF + 0x01 = 0x00 (carry = 1)
+    exp_state.flags.carry_f = 1;
+    exp_state.flags.zero_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x01},
+
+        {0x8002, CPU::OPCODE::ADC_IMM},
+        {0x8003, 0xFF},
+
+        {0x8004, CPU::OPCODE::BCS_REL},
+        {0x8005, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    cpu.step();
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8000;
+    exp_state.accumulator = 0x00; // 0xFF + 0x01 = 0x00 (carry = 1)
+    exp_state.flags.carry_f = 1;
+    exp_state.flags.zero_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x01},
+
+        {0x8002, CPU::OPCODE::ADC_IMM},
+        {0x8003, 0xFF},
+
+        {0x8004, CPU::OPCODE::BCS_REL},
+        {0x8005, 0xFA},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    cpu.step();
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BEQ"){
+    // Branch on Equal (zero_f set)
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.accumulator = 0x05;
+    exp_state.program_counter = 0x8004;
+    exp_state.flags.zero_f = 0;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x05},
+        {0x8002, CPU::OPCODE::BEQ_REL}, 
+        {0x8003, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    REQUIRE(cpu.zero_f == 0);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8004 + 0x7F;
+    exp_state.accumulator = 0x00;
+    exp_state.flags.zero_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x00},
+        {0x8002, CPU::OPCODE::BEQ_REL}, 
+        {0x8003, 0x7F},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    REQUIRE(cpu.zero_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = static_cast<uint16_t>(static_cast<int32_t>(0x8004) - 128);
+    exp_state.flags.zero_f = 1;
+    exp_state.accumulator = 0x00;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM},
+        {0x8001, 0x00},
+        {0x8002, CPU::OPCODE::BEQ_REL}, 
+        {0x8003, 0x80},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.step();
+    REQUIRE(cpu.zero_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BNE"){
+    // Branch on Not Equal (zero_f set)
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.zero_f = 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BNE_REL}, 
+        {0x8001, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.zero_f = 1; // force
+    REQUIRE(cpu.zero_f == 1);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002 + 0x7F;
+    exp_state.flags.zero_f = 0;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BNE_REL}, 
+        {0x8001, 0x7F},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.zero_f = 0; // force
+    REQUIRE(cpu.zero_f == 0);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.flags.zero_f = 0;
+    exp_state.program_counter = static_cast<uint16_t>(static_cast<int32_t>(0x8002) - 128);
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BNE_REL}, 
+        {0x8001, 0x80},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.zero_f = 0; // force
+    REQUIRE(cpu.zero_f == 0);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BMI"){
+    // Branch on Minus (negative_f set)
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.negative_f = 0;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BMI_REL}, 
+        {0x8001, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 0; // force
+    REQUIRE(cpu.negative_f == 0);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002 + 0x7F;
+    exp_state.flags.negative_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BMI_REL}, 
+        {0x8001, 0x7F},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 1; // force
+    REQUIRE(cpu.negative_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = static_cast<uint16_t>(static_cast<int32_t>(0x8002) - 128);
+    exp_state.flags.negative_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BMI_REL}, 
+        {0x8001, 0x80},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 1; // force
+    REQUIRE(cpu.negative_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BPL"){
+    // Branch on Plus (negative_f clear)
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.negative_f = 1;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BPL_REL}, 
+        {0x8001, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 1; // force
+    REQUIRE(cpu.negative_f == 1);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002 + 0x7F;
+    exp_state.flags.negative_f = 0;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BPL_REL}, 
+        {0x8001, 0x7F},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 0; // force
+    REQUIRE(cpu.negative_f == 0);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = static_cast<uint16_t>(static_cast<int32_t>(0x8002) - 128);
+    exp_state.flags.negative_f = 0;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BPL_REL}, 
+        {0x8001, 0x80},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.negative_f = 0; // force
+    REQUIRE(cpu.negative_f == 0);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+}
+
+TEST_CASE("CPU BVS"){
+    // Branch on Overflow set
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    Controller controller = Controller(KEYBOARD);
+    Cartridge cart = Cartridge(); // dummy cartridge
+    RAM ram = RAM(cart, controller);
+    PPU ppu = PPU(cart, ram);
+    CPU cpu = CPU(ram, ppu);
+
+    // branch not taken
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002;
+    exp_state.flags.overflow_f = 0;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BVS_REL}, 
+        {0x8001, 0x05},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.overflow_f = 0; // force
+    REQUIRE(cpu.overflow_f == 0);
+    cpu.step();
+
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+
+
+    // branch taken, positive relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = 0x8002 + 0x7F;
+    //printf("expecting pc = 0x%4x\n", exp_state.program_counter);
+    exp_state.flags.overflow_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BVS_REL}, 
+        {0x8001, 0x7F},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.overflow_f = 1; // force
+    REQUIRE(cpu.overflow_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
+    
+    // branch taken, negative relative offset
+    exp_state = CPU_STATE(cpu);
+    exp_state.program_counter = static_cast<uint16_t>(static_cast<int32_t>(0x8002) - 128);
+    exp_state.flags.overflow_f = 1;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::BVS_REL}, 
+        {0x8001, 0x80},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+
+    cpu.overflow_f = 1; // force
+    REQUIRE(cpu.overflow_f == 1);
+    cpu.step();
+
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //print_states(exp_state, state);
 }
