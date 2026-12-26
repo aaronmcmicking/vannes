@@ -77,6 +77,7 @@ void load_program_and_power_up(CPU& cpu, program_t& program){
     cpu.power_up(); // reseting doesn't initialize everything (ex. stack pointer)
 }
 
+#define PRINT_STATES() print_states(exp_state, state)
 void print_states(CPU_STATE const& exp_state, CPU_STATE const& state){
     std::cout << "expected:\t";
     exp_state.print();
@@ -91,11 +92,7 @@ void print_states(CPU_STATE const& exp_state, CPU_STATE const& state){
 // SAMPLE
 TEST_CASE("CPU NOP"){
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
@@ -116,13 +113,16 @@ TEST_CASE("CPU NOP"){
  *
  */
 
+#define VNES_TEST_CPU_CREATE_CONSOLE \
+    Controller controller = Controller(KEYBOARD);\
+    Cartridge cart = Cartridge(); \
+    RAM ram = RAM(cart, controller);\
+    PPU ppu = PPU(cart, ram); \
+    CPU cpu = CPU(ram, ppu);
+
 TEST_CASE("CPU NOP"){
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
@@ -141,13 +141,8 @@ TEST_CASE("CPU NOP"){
 }
 
 TEST_CASE("CPU LDA"){
-
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     auto set_expected_state = [](CPU_STATE& exp_state, uint16_t pc, uint8_t acc){
         exp_state.program_counter = pc;
@@ -242,7 +237,7 @@ TEST_CASE("CPU LDA"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
 
     // LDA_ABSY
@@ -274,7 +269,7 @@ TEST_CASE("CPU LDA"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // LDA_ZPG
@@ -324,7 +319,7 @@ TEST_CASE("CPU LDA"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // LDA_INDX
@@ -359,7 +354,7 @@ TEST_CASE("CPU LDA"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
 
@@ -395,17 +390,13 @@ TEST_CASE("CPU LDA"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU LDX"){
 
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     auto set_expected_state = [](CPU_STATE& exp_state, uint16_t pc, uint8_t x){
         exp_state.program_counter = pc;
@@ -500,7 +491,7 @@ TEST_CASE("CPU LDX"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // LDX_ZPG
@@ -550,18 +541,14 @@ TEST_CASE("CPU LDX"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 
 TEST_CASE("CPU LDY"){
 
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     auto set_expected_state = [](CPU_STATE& exp_state, uint16_t pc, uint8_t y){
         exp_state.program_counter = pc;
@@ -657,7 +644,7 @@ TEST_CASE("CPU LDY"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // LDX_ZPG
@@ -707,18 +694,14 @@ TEST_CASE("CPU LDY"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 
 TEST_CASE("CPU PHA"){
     // Push Accumulator to Stack
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t lda_value = 0x85;
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -741,7 +724,7 @@ TEST_CASE("CPU PHA"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     CHECK(cpu.read_mem(cpu.stack_pointer+1) == lda_value);
     //VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
@@ -755,11 +738,7 @@ TEST_CASE("CPU PLA"){
     // Pull Accumulator from Stack
 
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t lda_value = 0x85;
 
@@ -794,17 +773,13 @@ TEST_CASE("CPU PLA"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU PHP"){
     // Push Process Status on Stack
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t p_value = 0b1100'1001;
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -824,7 +799,7 @@ TEST_CASE("CPU PHP"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     CHECK(cpu.read_mem(cpu.stack_pointer+1) == (p_value | 0b0011'0000)); // b flag pushed as 1 for PHP (and BRK), unused bit always 1;
 }
@@ -833,11 +808,7 @@ TEST_CASE("CPU PLP"){
     // Pull Process Status from Stack
     
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t p_value = 0b1100'1001;
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -859,17 +830,13 @@ TEST_CASE("CPU PLP"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU SEC"){
     // Set Carry
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
@@ -889,17 +856,13 @@ TEST_CASE("CPU SEC"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU SEI"){
     // Set Interupt Disable
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8002;
@@ -920,17 +883,13 @@ TEST_CASE("CPU SEI"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU SED"){
     // Set Decimal
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
@@ -950,17 +909,13 @@ TEST_CASE("CPU SED"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU CLI"){
     // Clear Interrupt Disable
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8002;
@@ -981,17 +936,13 @@ TEST_CASE("CPU CLI"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU CLC"){
     // Clear Carry
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8002;
@@ -1012,17 +963,13 @@ TEST_CASE("CPU CLC"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU CLD"){
     // Clear Decimal
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8002;
@@ -1043,17 +990,13 @@ TEST_CASE("CPU CLD"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU CLV"){
     // Clear Decimal
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
@@ -1073,17 +1016,13 @@ TEST_CASE("CPU CLV"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU TAX"){
     // Transfer Accumulator to X
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     uint8_t acc_value = 0xE5;
@@ -1107,7 +1046,7 @@ TEST_CASE("CPU TAX"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     acc_value = 0x00;
@@ -1137,11 +1076,7 @@ TEST_CASE("CPU TAX"){
 TEST_CASE("CPU TAY"){
     // Transfer Accumulator to Y
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     uint8_t acc_value = 0xE5;
@@ -1165,7 +1100,7 @@ TEST_CASE("CPU TAY"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     acc_value = 0x00;
@@ -1195,11 +1130,7 @@ TEST_CASE("CPU TAY"){
 TEST_CASE("CPU TSX"){
     // Transfer Stack Pointer to Y
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -1222,7 +1153,7 @@ TEST_CASE("CPU TSX"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     exp_state = CPU_STATE(cpu);
@@ -1243,17 +1174,13 @@ TEST_CASE("CPU TSX"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU TXA"){
     // Transfer X to Accumulator
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     uint8_t x_value = 0xE5;
@@ -1277,7 +1204,7 @@ TEST_CASE("CPU TXA"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     x_value = 0x00;
@@ -1307,11 +1234,7 @@ TEST_CASE("CPU TXA"){
 TEST_CASE("CPU TXS"){
     // Transfer X to Stack Pointer
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     uint8_t x_value = 0xE5;
@@ -1337,7 +1260,7 @@ TEST_CASE("CPU TXS"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     x_value = 0x00;
@@ -1363,17 +1286,13 @@ TEST_CASE("CPU TXS"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU TYA"){
     // Transfer Y to Accumulator
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // negative
     uint8_t y_value = 0xE5;
@@ -1397,7 +1316,7 @@ TEST_CASE("CPU TYA"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // zero
     y_value = 0x00;
@@ -1427,11 +1346,7 @@ TEST_CASE("CPU TYA"){
 TEST_CASE("CPU INC"){
     // Increment memory by 1
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // INC_ABS
     uint8_t mem_value = 0x7F; // adding 1 rolls to negative
@@ -1510,7 +1425,7 @@ TEST_CASE("CPU INC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_addr+x_value) == mem_value+1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // INC_ZPG
     mem_value = 0xCC;
@@ -1534,7 +1449,7 @@ TEST_CASE("CPU INC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low) == mem_value+1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // INC_ZPGX
@@ -1565,17 +1480,13 @@ TEST_CASE("CPU INC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low+x_value) == mem_value+1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU INX"){
     // Increment Index X
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t x_value = 0x7F; // adding 1 rolls to negative
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -1618,7 +1529,7 @@ TEST_CASE("CPU INX"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     x_value = 0x47; 
     exp_state = CPU_STATE(cpu);
@@ -1645,11 +1556,7 @@ TEST_CASE("CPU INX"){
 TEST_CASE("CPU INY"){
     // Increment Index Y
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t y_value = 0x7F; // adding 1 rolls to negative
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -1692,7 +1599,7 @@ TEST_CASE("CPU INY"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     y_value = 0x47; 
     exp_state = CPU_STATE(cpu);
@@ -1719,11 +1626,7 @@ TEST_CASE("CPU INY"){
 TEST_CASE("CPU DEC"){
     // Decrement memory by 1
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // DEC_ABS
     uint8_t mem_value = 0x00; // subtracting 1 rolls to negative
@@ -1801,7 +1704,7 @@ TEST_CASE("CPU DEC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_addr+x_value) == mem_value-1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // DEC_ZPG
     mem_value = 0xCC;
@@ -1825,7 +1728,7 @@ TEST_CASE("CPU DEC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low) == mem_value-1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // DEC_ZPGX
     mem_value = 0xAA;
@@ -1855,17 +1758,13 @@ TEST_CASE("CPU DEC"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low+x_value) == mem_value-1);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU DEX"){
     // Increment Index X
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t x_value = 0x00; 
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -1908,7 +1807,7 @@ TEST_CASE("CPU DEX"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     x_value = 0x47; 
     exp_state = CPU_STATE(cpu);
@@ -1935,11 +1834,7 @@ TEST_CASE("CPU DEX"){
 TEST_CASE("CPU DEY"){
     // Increment Index Y
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     uint8_t y_value = 0x7F; // adding 1 rolls to negative
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -1982,7 +1877,7 @@ TEST_CASE("CPU DEY"){
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     y_value = 0x47; 
     exp_state = CPU_STATE(cpu);
@@ -2009,11 +1904,7 @@ TEST_CASE("CPU DEY"){
 TEST_CASE("CPU STA"){
     // Store Accumulator in Memory
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // STA_ABS
     uint8_t lda_value = 0x8D;
@@ -2072,7 +1963,7 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_addr + x_value) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // STA_ABSX
     lda_value = 0x8D;
@@ -2106,7 +1997,7 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_addr + y_value) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // STA_ZPG
     lda_value = 0x50;
@@ -2132,7 +2023,7 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // STA_ZPGX
     lda_value = 0x4E;
@@ -2163,7 +2054,7 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(imm_value_low + x_value) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // STA_INDX
     lda_value = 0x32;
@@ -2201,7 +2092,7 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(dest_addr) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // STA_INDY
     lda_value = 0x7F;
@@ -2240,18 +2131,14 @@ TEST_CASE("CPU STA"){
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
     CHECK(cpu.read_mem(dest_addr + y_value) == lda_value);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
 }
 
 TEST_CASE("CPU STX"){
     // Store X in Memory
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // STX_ABS
     uint8_t x_value = 0x8D;
@@ -2340,11 +2227,7 @@ TEST_CASE("CPU STX"){
 TEST_CASE("CPU STY"){
     // Store Y in Memory
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // STY_ABS
     uint8_t y_value = 0x8D;
@@ -2433,11 +2316,7 @@ TEST_CASE("CPU STY"){
 TEST_CASE("CPU BCC"){
     // Branch on Carry clear
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
 
     // branch taken, positive relative addr
@@ -2475,7 +2354,7 @@ TEST_CASE("CPU BCC"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch taken, negative relative address
@@ -2506,7 +2385,7 @@ TEST_CASE("CPU BCC"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch not taken
@@ -2541,17 +2420,13 @@ TEST_CASE("CPU BCC"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BCS"){
     // Branch on Carry set
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
 
     // branch not taken
@@ -2575,7 +2450,7 @@ TEST_CASE("CPU BCS"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // branch taken, positive relative offset
     exp_state = CPU_STATE(cpu);
@@ -2605,7 +2480,7 @@ TEST_CASE("CPU BCS"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // branch taken, negative relative offset
     exp_state = CPU_STATE(cpu);
@@ -2635,17 +2510,13 @@ TEST_CASE("CPU BCS"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BEQ"){
     // Branch on Equal (zero_f set)
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // branch not taken
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -2670,7 +2541,7 @@ TEST_CASE("CPU BEQ"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
     // branch taken, positive relative offset
     exp_state = CPU_STATE(cpu);
@@ -2695,7 +2566,7 @@ TEST_CASE("CPU BEQ"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // branch taken, negative relative offset
     exp_state = CPU_STATE(cpu);
@@ -2720,17 +2591,13 @@ TEST_CASE("CPU BEQ"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BNE"){
     // Branch on Not Equal (zero_f set)
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // branch not taken
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -2752,7 +2619,7 @@ TEST_CASE("CPU BNE"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch taken, positive relative offset
@@ -2775,7 +2642,7 @@ TEST_CASE("CPU BNE"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // branch taken, negative relative offset
     exp_state = CPU_STATE(cpu);
@@ -2797,17 +2664,13 @@ TEST_CASE("CPU BNE"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BMI"){
     // Branch on Minus (negative_f set)
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // branch not taken
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -2829,7 +2692,7 @@ TEST_CASE("CPU BMI"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch taken, positive relative offset
@@ -2873,17 +2736,13 @@ TEST_CASE("CPU BMI"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BPL"){
     // Branch on Plus (negative_f clear)
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // branch not taken
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -2905,7 +2764,7 @@ TEST_CASE("CPU BPL"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch taken, positive relative offset
@@ -2949,17 +2808,13 @@ TEST_CASE("CPU BPL"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
 
 TEST_CASE("CPU BVS"){
     // Branch on Overflow set
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    Controller controller = Controller(KEYBOARD);
-    Cartridge cart = Cartridge(); // dummy cartridge
-    RAM ram = RAM(cart, controller);
-    PPU ppu = PPU(cart, ram);
-    CPU cpu = CPU(ram, ppu);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
     // branch not taken
     CPU_STATE exp_state = CPU_STATE(cpu);
@@ -2981,7 +2836,7 @@ TEST_CASE("CPU BVS"){
 
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 
 
     // branch taken, positive relative offset
@@ -3005,7 +2860,7 @@ TEST_CASE("CPU BVS"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
     
     // branch taken, negative relative offset
     exp_state = CPU_STATE(cpu);
@@ -3027,5 +2882,6 @@ TEST_CASE("CPU BVS"){
 
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    //print_states(exp_state, state);
+    //PRINT_STATES();
 }
+
