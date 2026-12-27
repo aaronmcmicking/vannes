@@ -14,6 +14,7 @@
 
 #include <iostream>
 #include <utility>
+#include <format>
 
 typedef struct CPU_STATE{
         uint16_t program_counter;
@@ -67,6 +68,20 @@ typedef struct CPU_STATE{
         }
             
 }CPU_STATE;
+
+/*
+std::ostream& operator<<(std::ostream& os, const CPU_STATE& s) {
+    return os << std::format("PC:%4x A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", s.program_counter, s.accumulator, s.index_X, s.index_Y, s.status, s.stack_pointer);
+        //<< std::format("PC:%4x ", s.program_counter)\
+        //<< std::format("A:%2x ", s.accumulator)\
+        //<< std::format("X:%2x ", s.index_X)\
+        //<< std::format("Y:%2x ", s.index_Y)\
+        //<< std::format("P:%2x ", s.status)\
+        //<< std::format("SP:%2x ", s.stack_pointer);
+            
+            //printf("PC:%4x A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, accumulator, index_X, index_Y, status, stack_pointer);
+}
+        */
 
 using program_t = std::vector<std::pair<uint16_t, uint8_t>>;
 
@@ -2885,3 +2900,1781 @@ TEST_CASE("CPU BVS"){
     //PRINT_STATES();
 }
 
+TEST_CASE("CPU AND"){
+    // AND with accumulator
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // AND_IMM
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t acc_value = 0xA7;
+    uint8_t mem_value = 0x89;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8004;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::AND_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_ZPG
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xAA;
+    mem_value = 0x55;
+    uint8_t zpg_addr_low = 0xE0;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::AND_ZPG}, 
+        {0x8003, zpg_addr_low},
+
+        {zpg_addr_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+
+    // AND_ZPGX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x08;
+    mem_value = 0x7E;
+    zpg_addr_low = 0x57;
+    uint8_t x_value = 0x20;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::AND_ZPGX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // AND_ABS
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x74;
+    mem_value = 0x82;
+    uint8_t mem_addr_low = 0xA7;
+    uint8_t mem_addr_high = 0x05;
+    uint16_t mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8005;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::AND_ABS}, 
+        {0x8003, mem_addr_low},
+        {0x8004, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+
+    // AND_ABSX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x74;
+    x_value = 0x5D;
+    mem_value = 0x71;
+    mem_addr_low = 0xD9;
+    mem_addr_high = 0x02;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::AND_ABSX}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_ABSY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x11;
+    uint8_t y_value = 0x08;
+    mem_value = 0x11;
+    mem_addr_low = 0x00;
+    mem_addr_high = 0x02;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::AND_ABSY}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_INDX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x8A;
+    mem_value = 0xFF;
+    x_value = 0x35;
+    zpg_addr_low = 0xF0;
+    mem_addr_low = 0x7F;
+    mem_addr_high = 0x03;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::AND_INDX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_addr_low},
+        {zpg_addr_low + x_value + 1, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_INDY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x92;
+    mem_value = 0x75;
+    y_value = 0x78;
+    zpg_addr_low = 0xA5;
+    mem_addr_low = 0x99;
+    mem_addr_high = 0x07;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+    exp_state.flags.negative_f = (acc_value & mem_value & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (acc_value & mem_value) ? 0 : 1;
+    exp_state.accumulator = acc_value & mem_value;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::AND_INDY}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low, mem_addr_low},
+        {zpg_addr_low + 1, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU ADC"){
+    // Add with carry
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // ADC_IMM
+    // no overflow, no carry
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t acc_value = 0x0F;
+    uint8_t mem_value = 0x05;
+    uint8_t carry = 0x01;
+    uint16_t result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8004;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // ADC_IMM
+    // overflow, no carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x7F;
+    mem_value = 0x02;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ADC_IMM
+    // no overflow, carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xEF;
+    mem_value = 0x12;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ADC_IMM
+    // zero, no overflow, no carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xFB; // -5
+    mem_value = 0x05; // 5
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ADC_ZPG
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x55;
+    mem_value = 0x38;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8004;
+
+    uint8_t zpg_addr_low = 0xE0;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_ZPG}, 
+        {0x8003, zpg_addr_low},
+
+        {zpg_addr_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+
+    // AND_ZPGX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xA4;
+    mem_value = 0x50;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8006;
+
+    zpg_addr_low = 0x33;
+    uint8_t x_value = 0xA8;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ADC_ZPGX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // AND_ABS
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xF7;
+    mem_value = 0x08;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8005;
+
+    uint8_t mem_addr_low = 0xA7;
+    uint8_t mem_addr_high = 0x05;
+    uint16_t mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ADC_ABS}, 
+        {0x8003, mem_addr_low},
+        {0x8004, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.carry_f = carry;
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_ABSX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x80;
+    mem_value = 0x7E;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8007;
+
+    x_value = 0xFF;
+    mem_addr_low = 0x98;
+    mem_addr_high = 0x05;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ADC_ABSX}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_ABSY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xBE;
+    mem_value = 0x0B;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8007;
+    uint8_t y_value = 0xA1;
+
+    mem_addr_low = 0x97;
+    mem_addr_high = 0x03;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::ADC_ABSY}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_INDX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x7F;
+    mem_value = 0x02;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8006;
+    
+    x_value = 0x35;
+    zpg_addr_low = 0xF5;
+    mem_addr_low = 0x55;
+    mem_addr_high = 0x07;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ADC_INDX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_addr_low},
+        {zpg_addr_low + x_value + 1, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // AND_INDY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x99;
+    mem_value = 0x11;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) + mem_value + carry;
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = (~(acc_value ^ mem_value) & (acc_value ^ exp_state.accumulator)) & 0x80 ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 1 : 0;
+    exp_state.program_counter = 0x8006;
+
+    y_value = 0x8F;
+    zpg_addr_low = 0xBB;
+    mem_addr_low = 0xCA;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::ADC_INDY}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low, mem_addr_low},
+        {zpg_addr_low + 1, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU SBC"){
+    // Subtract With Borrow
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // SBC_IMM
+    // no overflow, no carry
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t acc_value = 0x05;
+    uint8_t mem_value = 0x03;
+    uint8_t carry = 0x01;
+    uint16_t result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_IMM
+    // overflow, no carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x80; 
+    mem_value = 0x0F; 
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_IMM
+    // no overflow, carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x00;
+    mem_value = 0x20; 
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_IMM
+    // zero, no overflow, no carry
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x05; 
+    mem_value = 0x05; 
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_ZPG
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x55;
+    mem_value = 0x38;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+
+    uint8_t zpg_addr_low = 0xE0;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_ZPG}, 
+        {0x8003, zpg_addr_low},
+
+        {zpg_addr_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_ZPGX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xA4; 
+    mem_value = 0x50;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+
+    zpg_addr_low = 0x33;
+    uint8_t x_value = 0xA8;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::SBC_ZPGX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // SBC_ABS
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xF7;
+    mem_value = 0x08;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8005;
+
+    uint8_t mem_addr_low = 0xA7;
+    uint8_t mem_addr_high = 0x05;
+    uint16_t mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::SBC_ABS}, 
+        {0x8003, mem_addr_low},
+        {0x8004, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.carry_f = carry;
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_ABSX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x80;
+    mem_value = 0x7E;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+
+    x_value = 0xFF;
+    mem_addr_low = 0x98;
+    mem_addr_high = 0x05;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::SBC_ABSX}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_ABSY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xBE;
+    mem_value = 0x0B;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+    uint8_t y_value = 0xA1;
+
+    mem_addr_low = 0x97;
+    mem_addr_high = 0x03;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::SBC_ABSY}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_INDX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x7F;
+    mem_value = 0x02;
+    carry = 0x01;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    
+    x_value = 0x35;
+    zpg_addr_low = 0xF5;
+    mem_addr_low = 0x55;
+    mem_addr_high = 0x07;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_X = x_value;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::SBC_INDX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_addr_low},
+        {zpg_addr_low + x_value + 1, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // SBC_INDY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x99;
+    mem_value = 0x11;
+    carry = 0x00;
+    result = static_cast<uint16_t>(acc_value) - mem_value - (!carry);
+    exp_state.accumulator = static_cast<uint8_t>(result);
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = (exp_state.accumulator) ? 0 : 1;
+    exp_state.flags.overflow_f = ((acc_value ^ mem_value) & (acc_value ^ result) & 0x80) ? 1 : 0;
+    exp_state.flags.carry_f = (result > 0xFF) ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+
+    y_value = 0x8F;
+    zpg_addr_low = 0xBB;
+    mem_addr_low = 0xCA;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.index_Y = y_value;
+
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::SBC_INDY}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low, mem_addr_low},
+        {zpg_addr_low + 1, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.carry_f = carry;
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU ORA"){
+    // OR with accumulator
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // ORA_IMM
+    // negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t acc_value = 0x75;
+    uint8_t mem_value = 0xF4;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ORA_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // ORA_IMM
+    // zero
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x00;
+    mem_value = 0x00;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ORA_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // ORA_ZPG
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x76;
+    mem_value = 0x67;
+    uint8_t zpg_addr_low = 0x5E;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ORA_ZPG}, 
+        {0x8003, zpg_addr_low},
+
+        {zpg_addr_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_ZPGX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x76;
+    mem_value = 0x67;
+    zpg_addr_low = 0x5E;
+    uint8_t x_value = 0x89;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ORA_ZPGX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low+x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_ABS
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x91;
+    mem_value = 0x1E;
+    uint8_t mem_addr_low = 0x10;
+    uint8_t mem_addr_high = 0x02;
+    uint16_t mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8005;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::ORA_ABS}, 
+        {0x8003, mem_addr_low},
+        {0x8004, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_ABSX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xAA;
+    mem_value = 0x02;
+    mem_addr_low = 0xEE;
+    mem_addr_high = 0x05;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    x_value = 0x50;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ORA_ABSX}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_ABSY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x32;
+    mem_value = 0x70;
+    mem_addr_low = 0x0D;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    uint8_t y_value = 0x1E;
+    exp_state.index_Y = y_value;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::ORA_ABSY}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_INDX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xB8;
+    zpg_addr_low = 0x8F;
+    mem_value = 0x8F;
+    mem_addr_low = 0x5C;
+    mem_addr_high = 0x02;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    x_value = 0x21;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::ORA_INDX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_addr_low},
+        {zpg_addr_low + x_value + 1, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // ORA_INDY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x32;
+    zpg_addr_low = 0xD0;
+    mem_value = 0x70;
+    mem_addr_low = 0x0D;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    y_value = 0x22;
+    exp_state.index_Y = y_value;
+    exp_state.accumulator = acc_value | mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::ORA_INDY}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low, mem_addr_low},
+        {zpg_addr_low + 1, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU EOR"){
+    // OR with accumulator
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // EOR_IMM
+    // negative
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t acc_value = 0x75;
+    uint8_t mem_value = 0xF4;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::EOR_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // EOR_IMM
+    // zero
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xF4;
+    mem_value = 0xF4;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::EOR_IMM}, 
+        {0x8003, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // EOR_ZPG
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x76;
+    mem_value = 0x67;
+    uint8_t zpg_addr_low = 0x5E;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8004;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::EOR_ZPG}, 
+        {0x8003, zpg_addr_low},
+
+        {zpg_addr_low, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_ZPGX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x76;
+    mem_value = 0x67;
+    zpg_addr_low = 0x5E;
+    uint8_t x_value = 0x89;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM},
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::EOR_ZPGX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low+x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_ABS
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x91;
+    mem_value = 0x1E;
+    uint8_t mem_addr_low = 0x10;
+    uint8_t mem_addr_high = 0x02;
+    uint16_t mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8005;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::EOR_ABS}, 
+        {0x8003, mem_addr_low},
+        {0x8004, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_ABSX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xAA;
+    mem_value = 0x02;
+    mem_addr_low = 0xEE;
+    mem_addr_high = 0x05;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    x_value = 0x50;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::EOR_ABSX}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + x_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_ABSY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x32;
+    mem_value = 0x70;
+    mem_addr_low = 0x0D;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    uint8_t y_value = 0x1E;
+    exp_state.index_Y = y_value;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8007;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::EOR_ABSY}, 
+        {0x8005, mem_addr_low},
+        {0x8006, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_INDX
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0xB8;
+    zpg_addr_low = 0x8F;
+    mem_value = 0x8F;
+    mem_addr_low = 0x5C;
+    mem_addr_high = 0x02;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    x_value = 0x21;
+    exp_state.index_X = x_value;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDX_IMM}, 
+        {0x8003, x_value},
+
+        {0x8004, CPU::OPCODE::EOR_INDX}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low + x_value, mem_addr_low},
+        {zpg_addr_low + x_value + 1, mem_addr_high},
+
+        {mem_addr, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // EOR_INDY
+    exp_state = CPU_STATE(cpu);
+    acc_value = 0x32;
+    zpg_addr_low = 0xD0;
+    mem_value = 0x70;
+    mem_addr_low = 0x0D;
+    mem_addr_high = 0x04;
+    mem_addr = (static_cast<uint16_t>(mem_addr_high) << 8) | mem_addr_low;
+    y_value = 0x22;
+    exp_state.index_Y = y_value;
+    exp_state.accumulator = acc_value ^ mem_value;
+    exp_state.flags.negative_f = (exp_state.accumulator & 0x80) ? 1 : 0;
+    exp_state.flags.zero_f = exp_state.accumulator ? 0 : 1;
+    exp_state.program_counter = 0x8006;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::LDA_IMM}, 
+        {0x8001, acc_value},
+
+        {0x8002, CPU::OPCODE::LDY_IMM}, 
+        {0x8003, y_value},
+
+        {0x8004, CPU::OPCODE::EOR_INDY}, 
+        {0x8005, zpg_addr_low},
+
+        {zpg_addr_low, mem_addr_low},
+        {zpg_addr_low + 1, mem_addr_high},
+
+        {mem_addr + y_value, mem_value},
+    }
+    };
+    load_program_and_power_up(cpu, program);
+    cpu.step();
+    cpu.step();
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}

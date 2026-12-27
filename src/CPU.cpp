@@ -1889,6 +1889,7 @@ void CPU::BIT(enum ADDRESSING_MODE mode){
 void CPU::ADC(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
     uint16_t result = (uint16_t)data + accumulator + carry_f;
+    //printf("data = 0x%2x, accumulator = 0x%2x, carry_f = %d, result = 0x%4x\n", data, accumulator, carry_f, result);
     carry_f     = (result > 0b11111111); 
     overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
     negative_f  = (result & 0b10000000);
@@ -1903,12 +1904,15 @@ void CPU::SBC(enum ADDRESSING_MODE mode){
     // with the complement of data
     data ^= 0xFF;
 
-    uint16_t result = (uint16_t)data + accumulator + carry_f;
-    carry_f     = (result > 0b11111111); 
+    uint16_t result = static_cast<uint16_t>(data) + accumulator + (carry_f ? 1 : 0);
+    //printf("in:  data = 0x%02x, accumulator = 0x%02x, carry_f = %d, result = 0x%04x\n", data, accumulator, carry_f, result);
+    carry_f     = (result & 0xFF00) ? 1 : 0; // Here, the "carry" bit is the Borrow and should be
+                                          // inverted before being stored in carry_f
     overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
-    negative_f  = (result & 0b10000000);
-    zero_f      = ((uint8_t)result == 0);
-    accumulator = (uint8_t)result;
+    negative_f  = (result & 0b10000000) ? 1 : 0;
+    zero_f      = (static_cast<uint8_t>(result) == 0);
+    accumulator = static_cast<uint8_t>(result);
+    //printf("out: accumulator = 0x%02x, carry_f = %d, overflow_f = %d, negative_f = %d, zero_f = %d\n", accumulator, carry_f, overflow_f, negative_f, zero_f);
 }
 
 void CPU::CMP(enum ADDRESSING_MODE mode){
