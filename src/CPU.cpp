@@ -206,19 +206,18 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
         return;
     }
 
-    if(from_instruction){
-        b_flag_f = 1;
-    }else{
-        b_flag_f = 0;
-    }
-
     // since I must have been low for the interrupt
     // and P is stored before I is asserted, 
     // I will always be deasserted by RTI
     push_program_counter();
-    push_stack(status_as_int());
+    uint8_t status = status_as_int();
+    if(from_instruction){
+        status |= 0x10; // set b flag
+    }
+    push_stack(status);
     if(maskable){
         program_counter = read_brk_vec();
+        program_counter--; // step() will increment when this returns
     }else{
         program_counter = read_nmi_vec();
     }
@@ -2070,6 +2069,7 @@ void CPU::ROR_eACC(){
 void CPU::JMP(enum ADDRESSING_MODE mode){
     program_counter = fetch_address(mode);
     program_counter--; // must bring PC back 1 byte to move from 1 to 0-indexing
+                       // step() will increment again after returning
 }
 
 void CPU::JSR(){
@@ -2086,6 +2086,9 @@ void CPU::RTS(){
     uint8_t PCL = pop_stack();
     uint8_t PCH = pop_stack();
     program_counter = ((uint16_t)PCH << 8 | PCL);
+    // program_counter now points to the last byte of the operand of JSR. 
+    // step() will increment program_counter to point at the opcode of the next 
+    // instruction after JSR in the caller
 }
 
 
@@ -2189,7 +2192,7 @@ void CPU::NOP(){
 }
 
 void CPU::RTI(){
-    set_status_reg(pop_stack());
+    set_status_reg(pop_stack() & (~0x10)); // ignore (clear) B flag when status popped from stack
     uint8_t PCL = (pop_stack());
     uint8_t PCH = pop_stack();
     program_counter = ((uint16_t)PCH << 8) | PCL;

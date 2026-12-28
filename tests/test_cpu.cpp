@@ -6173,3 +6173,275 @@ TEST_CASE("CPU BIT"){
     CHECK(state == exp_state);
     //PRINT_STATES();
 }
+
+TEST_CASE("CPU BRK"){
+    // Break
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // BRK_IMPL
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t brk_addr_low = 0x56;
+    uint8_t brk_addr_high = 0xA0;
+    uint16_t brk_addr = (static_cast<uint16_t>(brk_addr_high) << 8) | brk_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status | 0x04; // I flag
+    uint8_t exp_stack_status = init_status | 0x10; // B flag
+    
+    exp_state.program_counter = brk_addr;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {RAM::VEC_ADDR::BRK_VEC, brk_addr_low},
+        {RAM::VEC_ADDR::BRK_VEC+1, brk_addr_high},
+
+        {0x8000, CPU::OPCODE::BRK_IMPL}, 
+
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    exp_state.stack_pointer = cpu.stack_pointer - 3;
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(cpu.stack_pointer+1) == exp_stack_status);
+    CHECK(cpu.read_mem(cpu.stack_pointer+2) == 0x02);
+    CHECK(cpu.read_mem(cpu.stack_pointer+3) == 0x80);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU NMI"){
+    // Non-Maskable Interrupt
+
+    printf("CPU NMI: Add test for generating NMI's correctly\n");
+    CHECK(1);
+}
+
+
+TEST_CASE("CPU JMP"){
+    // Jump
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // JMP_IND
+    CPU_STATE exp_state = CPU_STATE(cpu);
+
+    uint8_t jmp_addr_low = 0x56;
+    uint8_t jmp_addr_high = 0xA0;
+    uint16_t jmp_addr = (static_cast<uint16_t>(jmp_addr_high) << 8) | jmp_addr_low;
+
+    uint8_t dest_addr_low = 0xE8;
+    uint8_t dest_addr_high = 0xC2;
+    uint16_t dest_addr = (static_cast<uint16_t>(dest_addr_high) << 8) | dest_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status;
+    
+    exp_state.program_counter = dest_addr;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::JMP_IND},
+        {0x8001, jmp_addr_low},
+        {0x8002, jmp_addr_high},
+
+        {jmp_addr, dest_addr_low},
+        {jmp_addr+1, dest_addr_high},
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+
+    // JMP_IND
+    // on NMOS 6502, IND mode doesn't increment the high-byte of the pointer
+    // address when crossing a page. That is, JMP ($B9FF) will read the destination
+    // address low-byte from 0xB9FF and the high-byte from 0xB900 (on the same page)
+    exp_state = CPU_STATE(cpu);
+
+    jmp_addr_low = 0xFF;
+    jmp_addr_high = 0xB9;
+    jmp_addr = (static_cast<uint16_t>(jmp_addr_high) << 8) | jmp_addr_low;
+
+    dest_addr_low = 0xAA;
+    dest_addr_high = 0x8F;
+    dest_addr = (static_cast<uint16_t>(dest_addr_high) << 8) | dest_addr_low;
+
+    init_status = 0b1010'1001;
+    exp_status = init_status;
+    
+    exp_state.program_counter = dest_addr;
+    exp_state.status = exp_status;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::JMP_IND},
+        {0x8001, jmp_addr_low},
+        {0x8002, jmp_addr_high},
+
+        {jmp_addr, dest_addr_low},
+        {(jmp_addr & 0xFF00) | (jmp_addr_low+1), dest_addr_high}, // high bytes not increment when page crossed
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+    
+    // JMP_ABS
+    jmp_addr_low = 0x56;
+    jmp_addr_high = 0xA0;
+    jmp_addr = (static_cast<uint16_t>(jmp_addr_high) << 8) | jmp_addr_low;
+
+    init_status = 0b1010'1001;
+    exp_status = init_status;
+    
+    exp_state.program_counter = jmp_addr;
+    exp_state.status = exp_status;
+    program = {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::JMP_ABS},
+        {0x8001, jmp_addr_low},
+        {0x8002, jmp_addr_high},
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU JSR"){
+    // Jump to Subroutine
+    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // JSR_ABS
+    CPU_STATE exp_state = CPU_STATE(cpu);
+
+    uint8_t jmp_addr_low = 0x56;
+    uint8_t jmp_addr_high = 0xA0;
+    uint16_t jmp_addr = (static_cast<uint16_t>(jmp_addr_high) << 8) | jmp_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status;
+    
+    exp_state.program_counter = jmp_addr;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::JSR_ABS},
+        {0x8001, jmp_addr_low},
+        {0x8002, jmp_addr_high},
+
+
+        // PC high pushed
+        // then PC low pushed
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    exp_state.stack_pointer = cpu.stack_pointer-2;
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(cpu.stack_pointer+1) ==  0x02);
+    CHECK(cpu.read_mem(cpu.stack_pointer+2) ==  0x80);
+    //PRINT_STATES();
+}
+
+TEST_CASE("CPU RTS"){
+    // Return Subroutine
+    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // JSR_ABS
+    CPU_STATE exp_state = CPU_STATE(cpu);
+
+    uint8_t jmp_addr_low = 0x56;
+    uint8_t jmp_addr_high = 0xA0;
+    uint16_t jmp_addr = (static_cast<uint16_t>(jmp_addr_high) << 8) | jmp_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status;
+    
+    exp_state.program_counter = 0x8003;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {0x8000, CPU::OPCODE::JSR_ABS},
+        {0x8001, jmp_addr_low},
+        {0x8002, jmp_addr_high},
+        // PC high pushed
+        // then PC low pushed
+
+        {jmp_addr, CPU::OPCODE::RTS_IMPL},
+    }
+    }; load_program_and_power_up(cpu, program); 
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
+
+
+TEST_CASE("CPU RTI"){
+    // Return from Interrupt
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
+    VNES_TEST_CPU_CREATE_CONSOLE
+
+    // RTI_IMPL
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t brk_addr_low = 0x8E;
+    uint8_t brk_addr_high = 0xBB;
+    uint16_t brk_addr = (static_cast<uint16_t>(brk_addr_high) << 8) | brk_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status & (~0x10); // B flag should never be set after RTI
+    
+    exp_state.program_counter = 0x8002;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {RAM::VEC_ADDR::BRK_VEC, brk_addr_low},
+        {RAM::VEC_ADDR::BRK_VEC+1, brk_addr_high},
+
+        {0x8000, CPU::OPCODE::BRK_IMPL}, 
+        {0x8001, 0x00}, // "reason for break" 
+
+        {brk_addr, CPU::OPCODE::RTI_IMPL},
+
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    cpu.set_status_reg(init_status);
+    cpu.step();
+    cpu.step();
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    //PRINT_STATES();
+}
