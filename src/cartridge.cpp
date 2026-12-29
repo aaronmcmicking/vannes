@@ -139,6 +139,17 @@ void Cartridge::load_rom(std::string filename){
     //std::cout << "nametable_layout = " << nametable_layout << std::endl;
     //std::cout << "flags_6 = " << std::bitset<8>(header.data.flags_6) << std::endl;
     //std::cout << "flags_7 = " << std::bitset<8>(header.data.flags_7) << std::endl;
+    
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "trainer.has_value() = %d\n", trainer.has_value());
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "prg_rom.size() = %u", prg_rom.size());
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "chr_rom.size() = %u", chr_rom.size());
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "prg_rom_size_bytes = %u", prg_rom_size_bytes);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "chr_rom_size_bytes = %u", chr_rom_size_bytes);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "prg_ram_size_bytes = %u", prg_ram_size_bytes);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "mapper = %d", mapper_number);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "nametable_layout = %d", nametable_layout);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "flags_6 = 0x%02x", header.data.flags_6);
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "flags_7 = 0x%02x", header.data.flags_7);
 
 }
 
@@ -333,7 +344,12 @@ uint8_t Cartridge::read(uint16_t addr){
 
 uint8_t Cartridge::read_pattern_table(uint16_t addr){
     addr &= 0x3FFF;
-    if(addr > chr_rom.size() || !chr_rom.size()){
+    if(!chr_rom.size()){
+        VNES_LOG::LOG(VNES_LOG::FATAL, "CHR ROM is empty??");
+        return 0;
+    }
+    if(addr >= chr_rom.size()){
+    //if(addr > chr_rom.size() || !chr_rom.size()){
         VNES_LOG::LOG(VNES_LOG::ERROR, "Out of bounds CHR ROM read at address 0x%x in CHR ROM of size 0x%x", addr, chr_rom.size());
         addr %= chr_rom.size();
     }
@@ -342,10 +358,16 @@ uint8_t Cartridge::read_pattern_table(uint16_t addr){
 
 void Cartridge::write_pattern_table(uint16_t addr, uint8_t data){
     addr &= 0x3FFF;
-    if(addr > chr_rom.size() || !chr_rom.size()){
+    if(!chr_rom.size()){
+        VNES_LOG::LOG(VNES_LOG::FATAL, "CHR ROM is empty??");
+        return;
+    }
+    if(addr >= chr_rom.size()){
         VNES_LOG::LOG(VNES_LOG::ERROR, "Out of bounds CHR ROM write at address 0x%x with data 0x%x in CHR ROM of size 0x%x", addr, data, chr_rom.size());
         addr %= chr_rom.size();
     }
+    // CHR ROM usually isnt writable, would write to CHR RAM here if a mapper provided
+    // it (requires refactor later)
     chr_rom[addr] = data;
 }
 

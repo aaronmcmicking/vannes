@@ -56,8 +56,8 @@ int main(){
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
     const int TARGET_FPS = 60;
 
+    //VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-    //VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
 
     std::string rom_filename {"../roms/Super Mario Bros. (Japan, USA).nes"};
     //std::string rom_filename {"../roms/nestest.nes"};
@@ -76,8 +76,9 @@ int main(){
     SetTargetFPS(TARGET_FPS);
 
 
-    //Texture2D text = LoadTexture("textures/default_texture_768x720.png");
-    Texture2D text = LoadTexture("../textures/default_texture_256x240.png");
+    Image image = GenImageColor(NES_WIDTH, NES_HEIGHT, BLACK);
+    Texture2D text = LoadTextureFromImage(image);
+    UnloadImage(image);
 
     std::vector<std::uint8_t> pixels(NES_WIDTH*NES_HEIGHT * 3);
 
@@ -113,7 +114,8 @@ int main(){
         //    frame_buffer.data()[i];
         //}
         
-        std::vector<uint32_t> rl_pixels {};
+        //std::vector<uint32_t> rl_pixels {};
+        std::vector<Color> rl_pixels(NES_WIDTH * NES_HEIGHT);
         rl_pixels.resize(NES_WIDTH*NES_HEIGHT);
 
         //if(frame_count % 50 == 0){
@@ -127,12 +129,13 @@ int main(){
          
         for (std::size_t index = 0; index < frame.size(); ++index) {
             const auto& color = palette[frame[index] & 0x3FU];
-            pixels[index * 3U] = color[0];
-            pixels[index * 3U + 1U] = color[1];
-            pixels[index * 3U + 2U] = color[2];
 
-            //rl_pixels[index] = color[0] << 24 | color[1] << 16 | color[0] << 8 | 0xFF;
-            rl_pixels[index] = 0xFF << 24 | color[0] << 16 | color[1] << 8 | color[2];
+            rl_pixels[index] = {
+                color[0],
+                color[1],
+                color[2],
+                255
+            };
         }
 
         //std::array<uint32_t, pixels.size()> 

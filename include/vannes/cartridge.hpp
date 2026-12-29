@@ -26,6 +26,7 @@ class Cartridge{
         uint8_t read_pattern_table(uint16_t addr);
         void write_pattern_table(uint16_t addr, uint8_t data);
 
+        // TODO: flip all uses of these, "hori mirror" corresponds to HORI and vice versa
         typedef enum NametableLayout{
             VERTICAL = 0, // vertical arrangement = "horizontally mirrored"
             HORIZONTAL = 1 // horizontally arrangement = "verically mirrored"

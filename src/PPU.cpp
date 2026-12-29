@@ -295,10 +295,10 @@ size_t PPU::nametable_addr(uint16_t addr){
 
     uint8_t physical_table = 0;
     switch(layout){
-        case Cartridge::NametableLayout::VERTICAL:
+        case Cartridge::NametableLayout::HORIZONTAL:
             physical_table = table & 0x01;
             break;
-        case Cartridge::NametableLayout::HORIZONTAL:
+        case Cartridge::NametableLayout::VERTICAL:
             physical_table = table >> 1;
             break;
         // case four_screen?
@@ -347,6 +347,10 @@ bool PPU::poll_nmi(){
     return pending;
 }
 
+bool PPU::rendering_enabled(){
+    return ((ppu_mask & (MASK_RENDER_BACKGROUND_MASK | MASK_RENDER_SPRITES_MASK)) != 0);
+}
+
 void PPU::power_up(){
     VNES_LOG::LOG(VNES_LOG::INFO, "Powering up PPU");
     reset();
@@ -365,7 +369,7 @@ void PPU::reset(){
     VNES_LOG::LOG(VNES_LOG::INFO, "Resetting PPU");
     cycles_since_reset = 0;
     frame_cycle = 0;
-    scanline = 0;
+    scanline = -1;
     dot = 0;
     //std::fill(std::begin(buffer), std::end(buffer), 0);
     buffer.fill(0);
@@ -440,6 +444,10 @@ void PPU::cycle(){
         case -1 ... 239:
             // pre-render line and visible lines
 
+            if(!rendering_enabled()){
+                break;
+            }
+
             if(scanline == -1 && dot == 1){
                 // clear vblank/sprite 0/overflow bits in status register
                 
@@ -454,12 +462,27 @@ void PPU::cycle(){
              * behaves the same as scanlines 0-239 (loads the tile data into 
              * the shift registers for scanline 0), but doesn't render
              */
+
+            if(dot >= 1 && dot < 258){
+                update_background_shift_registers();
+                update_sprite_shift_registers();
+                fetch_background_data();
+            }
+
+            if(dot == 257){
+                load_background_shift_registers();
+                transfer_scroll_x();
+
+                evaluate_sprites();
+                fetch_sprite_patterns(scanline + 1);
+            }
             
             switch(dot){
                 case 0:
                     // idle cycle
                     break;
 
+                //case 1 ... 256:
                 case 1 ... 256:
                     // fetch tile data
                     
@@ -510,17 +533,17 @@ void PPU::cycle(){
                       //register_write(PPU_regs::PPU_STATUS, status);
                     }
 
-                    if(dot >= 2 && dot <= 257){
-                        //std::cout << "updated regs" << std::endl;
-                        update_background_shift_registers();
-                        update_sprite_shift_registers();
-                        fetch_background_data();
-                    }
+                    //if(dot >= 2 && dot <= 257){
+                    //    //std::cout << "updated regs" << std::endl;
+                    //    update_background_shift_registers();
+                    //    update_sprite_shift_registers();
+                    //    fetch_background_data();
+                    //}
 
-                    if(dot == 257){
-                        load_background_shift_registers();
-                        transfer_scroll_x();
-                    }
+                    //if(dot == 257){
+                    //    load_background_shift_registers();
+                    //    transfer_scroll_x();
+                    //}
 
                     if(dot == 256){
                         increment_scroll_y();
@@ -567,26 +590,27 @@ void PPU::cycle(){
                         transfer_scroll_y();
                     }
 
-                    if(dot == 257){
-                        evaluate_sprites();
-                        fetch_sprite_patterns(scanline+1);
-                    }
+                    //if(dot == 257){
+                    //    evaluate_sprites();
+                    //    fetch_sprite_patterns(scanline+1);
+                    //}
                     break;
 
-                case 321 ... 336:
-                    // fetch first two tiles for next scanline and load into shift registers
-                    break;
+                //case 321 ... 336:
+                //    // fetch first two tiles for next scanline and load into shift registers
+                //    break;
 
-                case 337 ... 340:
+                case 321 ... 340:
+                //case 337 ... 340:
                     // fetch 2 unused bytes, both the same nametable as fetched 
                     // at the start of the next scanline (MMC5 mapper uses this 
                     // sequence to count scanlines)
-                    if(dot >= 321 && dot <= 337){
+                    if((dot >= 321 && dot <= 337) && rendering_enabled()){
                         update_background_shift_registers();
                         fetch_background_data();
                     }
                     
-                    if(dot == 338 || dot == 340){
+                    if((dot == 338 || dot == 340) && rendering_enabled()){
                         next_tile_id = vram_read(0x2000 | (ppu_addr & 0x0FFF));
                     }
 
@@ -699,14 +723,23 @@ void PPU::load_background_shift_registers(){
 }
 
 void PPU::transfer_scroll_x(){
+    if(!rendering_enabled()){
+        return;
+    }
     ppu_register_v = (ppu_register_v & ~0x041F) | (ppu_register_t & 0x041F); 
 }
 
 void PPU::transfer_scroll_y(){
+    if(!rendering_enabled()){
+        return;
+    }
     ppu_register_v = (ppu_register_v & ~0x7BE0) | (ppu_register_t & 0x7BE0); 
 }
 
 void PPU::increment_scroll_x(){
+    if(!rendering_enabled()){
+        return;
+    }
     if((ppu_register_v & 0x001F) == 31){
         ppu_register_v &= ~0x001F;
         ppu_register_v ^= 0x0400;
@@ -714,19 +747,12 @@ void PPU::increment_scroll_x(){
         ppu_register_v++;
     }
     
-    /*
-    uint16_t addr = register_read(PPU_regs::PPU_ADDR);
-    if((addr & 0x001F) == 31){
-        addr &= ~0x001F;
-        addr ^= 0x0400;
-    }else{
-        addr++;
-    }
-    register_write(PPU_regs::PPU_ADDR, addr);
-    */
 }
 
 void PPU::increment_scroll_y(){
+    if(!rendering_enabled()){
+        return;
+    }
     if((ppu_register_v & 0x7000) != 0x7000){
         ppu_register_v += 0x1000;
         return;
@@ -736,7 +762,8 @@ void PPU::increment_scroll_y(){
     uint8_t coarse_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x0001F);
     if(coarse_y == 29){
         coarse_y = 0;
-        ppu_register_v ^= 0x8000;
+        //ppu_register_v ^= 0x8000;
+        ppu_register_v ^= 0x0800;
     }else if(coarse_y == 31){
         coarse_y = 0;
     }else{
@@ -746,30 +773,6 @@ void PPU::increment_scroll_y(){
     ppu_register_v &= ~0x03E0;
     ppu_register_v |= static_cast<uint16_t>(coarse_y) << 5;
 
-    /*
-    uint16_t addr = register_read(PPU_regs::PPU_ADDR);
-    if((addr & 0x7000) != 0x7000){
-        register_write(PPU_regs::PPU_ADDR, addr + 0x1000);
-        return;
-    }
-
-    register_write(PPU_regs::PPU_ADDR, addr & ~0x7000);
-    addr = register_read(PPU_regs::PPU_ADDR);
-    uint8_t coarse_y = static_cast<uint8_t>((addr >> 5) & 0x0001F);
-    if(coarse_y == 29){
-        coarse_y = 0;
-        register_write(PPU_regs::PPU_ADDR, addr ^ 0x0800);
-    }else if(coarse_y == 31){
-        coarse_y = 0;
-    }else{
-        coarse_y++;
-    }
-
-    addr = register_read(PPU_regs::PPU_ADDR);
-    addr &= ~0x03E0;
-    addr |= static_cast<uint16_t>(coarse_y) << 5;
-    register_write(PPU_regs::PPU_ADDR, addr);
-    */
 }
 
 
@@ -782,6 +785,7 @@ void PPU::fetch_background_data(){
         case 0:
             load_background_shift_registers();
             next_tile_id = vram_read(0x2000U | (ppu_register_v & 0x0FFFU));
+
             break;
         case 2:
             { // open scope
@@ -902,7 +906,7 @@ void PPU::fetch_sprite_patterns(int16_t target_scanline){
             pattern_addr = table + static_cast<uint16_t>(sprite.tile)*16 + static_cast<uint16_t>(row);
         }else{
 
-            uint16_t table = static_cast<uint16_t>(sprite.tile & SPRITE_TILE_BANK_MASK) << 12;
+            uint16_t table = static_cast<uint16_t>((sprite.tile & SPRITE_TILE_BANK_MASK) << 12);
             uint8_t tile = sprite.tile & SPRITE_TILE_TILENUM_MASK;
 
             if(row >= 8){

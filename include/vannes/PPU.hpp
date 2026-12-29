@@ -59,6 +59,7 @@ class PPU{
         void cycle();
 
         bool check_nmi_conditions();
+        bool rendering_enabled();
 
         uint8_t vram_read(uint16_t addr);
         void vram_write(uint16_t addr, uint8_t data);
@@ -123,7 +124,8 @@ class PPU{
         std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_PRIMARY_SIZE> oam_primary {}; // primary OAM can hold 64 sprites, each 4 bytes long
         
         static const int OAM_SECONDARY_SIZE = 8;
-        std::array<Sprite, sizeof(Sprite)*OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
+        //std::array<Sprite, sizeof(Sprite)*OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
+        std::array<Sprite, OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
                                                                                  // are active on (visible on, ie. within the y range of) the next scanline.
                                                                                  // Physically this is 4*8 = 32 bytes, but we also store the index this sprite
                                                                                  // originated in from Primary OAM to remember whether it was sprite 0 or not.
