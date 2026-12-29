@@ -741,7 +741,7 @@ TEST_CASE("CPU PHA"){
     CHECK(state == exp_state);
     //PRINT_STATES();
 
-    CHECK(cpu.read_mem(cpu.stack_pointer+1) == lda_value);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+1) == lda_value);
     //VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     //printf("sp: %2x\n", cpu.read_mem(cpu.stack_pointer));
     //std::cout << std::flush;
@@ -816,7 +816,7 @@ TEST_CASE("CPU PHP"){
     CHECK(state == exp_state);
     //PRINT_STATES();
 
-    CHECK(cpu.read_mem(cpu.stack_pointer+1) == (p_value | 0b0011'0000)); // b flag pushed as 1 for PHP (and BRK), unused bit always 1;
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+1) == (p_value | 0b0011'0000)); // b flag pushed as 1 for PHP (and BRK), unused bit always 1;
 }
 
 TEST_CASE("CPU PLP"){
@@ -2097,7 +2097,8 @@ TEST_CASE("CPU STA"){
         {0x8005, imm_value_low},
 
         {imm_value_low + x_value, dest_addr_low},
-        {imm_value_low + x_value + 1, dest_addr_high},
+        //{imm_value_low + x_value + 1, dest_addr_high},
+        {(imm_value_low + x_value + 1) & 0x00FF, dest_addr_high}, // indexed addr crosses page, meaning low byte only will wrap (ie. will always stay on zero page)
     }
     };
     load_program_and_power_up(cpu, program);
@@ -3133,7 +3134,7 @@ TEST_CASE("CPU AND"){
         {0x8005, zpg_addr_low},
 
         {zpg_addr_low + x_value, mem_addr_low},
-        {zpg_addr_low + x_value + 1, mem_addr_high},
+        {(zpg_addr_low + x_value + 1) & 0x00FF, mem_addr_high}, // indexed addr crosses page, meaning low byte only will wrap (ie. will always stay on zero page)
 
         {mem_addr, mem_value},
     }
@@ -3557,7 +3558,8 @@ TEST_CASE("CPU ADC"){
         {0x8005, zpg_addr_low},
 
         {zpg_addr_low + x_value, mem_addr_low},
-        {zpg_addr_low + x_value + 1, mem_addr_high},
+        //{zpg_addr_low + x_value + 1, mem_addr_high},
+        {(zpg_addr_low + x_value + 1) & 0x00FF, mem_addr_high}, // indexed addr crosses page, meaning low byte only will wrap (ie. will always stay on zero page)
 
         {mem_addr, mem_value},
     }
@@ -3988,7 +3990,8 @@ TEST_CASE("CPU SBC"){
         {0x8005, zpg_addr_low},
 
         {zpg_addr_low + x_value, mem_addr_low},
-        {zpg_addr_low + x_value + 1, mem_addr_high},
+        //{zpg_addr_low + x_value + 1, mem_addr_high},
+        {(zpg_addr_low + x_value + 1) & 0x00FF, mem_addr_high}, // indexed addr crosses page, meaning low byte only will wrap (ie. will always stay on zero page)
 
         {mem_addr, mem_value},
     }
@@ -6208,15 +6211,15 @@ TEST_CASE("CPU BRK"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    CHECK(cpu.read_mem(cpu.stack_pointer+1) == exp_stack_status);
-    CHECK(cpu.read_mem(cpu.stack_pointer+2) == 0x02);
-    CHECK(cpu.read_mem(cpu.stack_pointer+3) == 0x80);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+1) == exp_stack_status);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+2) == 0x02);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+3) == 0x80);
     //PRINT_STATES();
 }
 
 TEST_CASE("CPU NMI"){
     // Non-Maskable Interrupt
-    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     VNES_TEST_CPU_CREATE_CONSOLE
 
     // BRK_IMPL
@@ -6247,14 +6250,14 @@ TEST_CASE("CPU NMI"){
     cpu.raise_interrupt(false, false);
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    CHECK(cpu.read_mem(cpu.stack_pointer+1) == exp_stack_status);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+1) == exp_stack_status);
 
     // check that original address is still on stack:
     //  the NMI hijacked execution, so the opcode at PC was not executed
     //  Once RTI runs, the PC should point back at that opcode so it can finally
     //  run
-    CHECK(cpu.read_mem(cpu.stack_pointer+2) == 0x00);
-    CHECK(cpu.read_mem(cpu.stack_pointer+3) == 0x80);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+2) == 0x00);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+3) == 0x80);
     //PRINT_STATES();
 }
 
@@ -6400,8 +6403,8 @@ TEST_CASE("CPU JSR"){
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
-    CHECK(cpu.read_mem(cpu.stack_pointer+1) ==  0x02);
-    CHECK(cpu.read_mem(cpu.stack_pointer+2) ==  0x80);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+1) ==  0x02);
+    CHECK(cpu.read_mem((0x0100 | cpu.stack_pointer)+2) ==  0x80);
     //PRINT_STATES();
 }
 

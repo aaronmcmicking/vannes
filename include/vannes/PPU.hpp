@@ -32,11 +32,9 @@ class PPU{
 
         bool frame_done;
 
-        //int buffer[256*224]; 
         static const int SCREEN_WIDTH_PIXELS = 256;
         static const int SCREEN_HEIGHT_PIXELS = 240;
         std::array<uint8_t, SCREEN_WIDTH_PIXELS*SCREEN_HEIGHT_PIXELS> buffer {}; 
-
 
         // see https://8bitworkshop.com/blog/platforms/nintendo-nes.md.html for
         // bit-values in specific registers
@@ -82,8 +80,6 @@ class PPU{
         void render_pixel();
 
 
-
-
         /* OAM
         * Object Attribute Memory stores information about sprites that may be
         * rendered on the current frame. A sprite is 4 bytes long.  
@@ -124,7 +120,6 @@ class PPU{
         std::array<uint8_t, OAM_SPRITE_SIZE_BYTES*OAM_PRIMARY_SIZE> oam_primary {}; // primary OAM can hold 64 sprites, each 4 bytes long
         
         static const int OAM_SECONDARY_SIZE = 8;
-        //std::array<Sprite, sizeof(Sprite)*OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
         std::array<Sprite, OAM_SECONDARY_SIZE> oam_secondary {}; // Secondary OAM is an internal buffer than holds up to 8 sprites that 
                                                                                  // are active on (visible on, ie. within the y range of) the next scanline.
                                                                                  // Physically this is 4*8 = 32 bytes, but we also store the index this sprite
@@ -161,7 +156,6 @@ class PPU{
          * 0x3F00 - 0x3F1F: 	0x0020 	Palette RAM indexes 	Internal to PPU
          * 0x3F20 - 0x3FFF: 	0x00E0 	Mirrors of $3F00-$3F1F 	Internal to PPU
          */
-        //uint8_t vram[0x4000]; // 0x4000 = 16384 bytes = 14-bit address line
         std::array<uint8_t, 0x4000> vram {}; // 0x4000 = 16384 bytes = 14-bit address line
                                  // see https://www.nesdev.org/wiki/PPU_memory_map
                               // 0x0000 - 0x1FFF of this array are unused since
@@ -212,7 +206,6 @@ class PPU{
         bit ppu_register_w; // 1 bit, first or second write toggle
                     
         uint64_t cycles_since_reset;
-        int frame_cycle;
         int scanline;
         int dot;
 
@@ -226,7 +219,6 @@ class PPU{
         std::array<uint8_t, 8> sprite_pattern_low{};
         std::array<uint8_t, 8> sprite_pattern_high{};
         std::array<uint8_t, 8> sprite_x_counters{};
-        //std::array<Sprite, 8> active_sprites{}; OAM2
 
         uint8_t next_tile_id;
         uint8_t next_tile_attribute;
@@ -237,6 +229,4 @@ class PPU{
         uint16_t pattern_shift_high;
         uint16_t attribute_shift_low;
         uint16_t attribute_shift_high;
-
-        //uint8_t fine_x;
 };

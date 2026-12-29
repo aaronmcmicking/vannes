@@ -8,25 +8,38 @@
 
 
 // The NES CPU is a modified version of the MOS 6502 called the Ricoh 2A03.
-// It removes some instructions from the 6502 and includes and APU in the CPU.
-
-// TODO: clean up switching between public and private
+// It removes some instructions from the 6502 and includes an APU in the CPU.
 class CPU{
     public:
         CPU(RAM& _ram, PPU& ppu_);
-        void step();
-        //const bool MASKABLE_IRQ = false; // interrupts are not actually maskable, since implementing masking is hard and im dumb
-        const bool MASKABLE_IRQ = true; // interrupts are not actually maskable, since implementing masking is hard and im dumb
-        void reset();
+
+        RAM& ram;
+        PPU& ppu;
 
         // for power-up sequence details
         // see https://web.archive.org/web/20200129081101/http://users.telenet.be:80/kim1-6502/6502/proman.html
         // see https://www.nesdev.org/wiki/CPU_power_up_state
         void power_up();
+        void reset();
 
-    //private:
-        RAM& ram;
-        PPU& ppu;
+        void step();
+
+        uint8_t status_as_int(); // returns the packed status register
+        void    set_status_reg(uint8_t data); 
+
+        uint8_t     read_mem(uint16_t addr);
+        void        write_mem(uint16_t addr, uint8_t data);
+        
+        void        write_brk_vec(uint16_t data);
+        void        write_nmi_vec(uint16_t data);
+        void        write_reset_vec(uint16_t data);
+
+        void        raise_interrupt(bool maskable, bool from_instruction);
+
+        uint64_t cycles_since_reset = 0;
+        uint64_t frame_cycles = 0;
+
+        //const bool MASKABLE_IRQ = false; // interrupts are not actually maskable, since implementing masking is hard and im dumb
 
         /* registers */
         uint16_t program_counter;
@@ -49,17 +62,8 @@ class CPU{
         bit overflow_f;
         bit negative_f;
 
-    public: 
-        uint8_t status_as_int(); // returns the packed status register
-        void    set_status_reg(uint8_t data); 
-
-        uint64_t cycles_since_reset = 0;
-        uint64_t frame_cycles = 0;
 
     private:
-        uint8_t fetch_instruction();
-        int     execute_instruction(uint8_t instruction);
-
         // see https://www.masswerk.at/6502/6502_instruction_set.html#ADC
         enum ADDRESSING_MODE{
             ACC = 1,    // Accumulator 
@@ -76,32 +80,20 @@ class CPU{
             ZPGX,       // Zeropage, X-indexed
             ZPGY        // Zeropage, Y-indexed
         };
+        using AddrModeVec = std::vector<enum ADDRESSING_MODE>;
+        
+        uint8_t fetch_instruction();
+        void    execute_instruction(uint8_t instruction);
 
-        typedef     std::vector<enum ADDRESSING_MODE> AddrModeVec;
         uint16_t    fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_crossing_modes);
         void        add_cycle_if_page_crossed(uint16_t base_addr, uint16_t offset, CPU::ADDRESSING_MODE mode, const AddrModeVec& modes);
-    public:
-        uint8_t     read_mem(uint16_t addr);
-        void        write_mem(uint16_t addr, uint8_t data);
-    private:
+
         void        push_stack(uint8_t data);
         uint8_t     pop_stack();
 
-        //void engage_reset();
-        //void release_reset();
-
-    public:
-        void        write_brk_vec(uint16_t data);
-        void        write_nmi_vec(uint16_t data);
-        void        write_reset_vec(uint16_t data);
-        void        raise_interrupt(bool maskable, bool from_instruction);
-    private:
         uint16_t    read_nmi_vec();
         uint16_t    read_reset_vec();
         uint16_t    read_brk_vec();
-
-        //void return_from_interrupt();
-
 
     public:
         enum OPCODE : uint8_t{

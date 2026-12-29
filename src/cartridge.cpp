@@ -128,18 +128,6 @@ void Cartridge::load_rom(std::string filename){
 
     file.close();
 
-
-    //std::cout << "trainer.has_value() = " << trainer.has_value() << std::endl;
-    //std::cout << "prg_rom.size() = " << prg_rom.size() << std::endl;
-    //std::cout << "chr_rom.size() = " << chr_rom.size() << std::endl;
-    //std::cout << "prg_rom_size_bytes = " << prg_rom_size_bytes << std::endl;
-    //std::cout << "chr_rom_size_bytes = " << chr_rom_size_bytes << std::endl;
-    //std::cout << "prg_ram_size_bytes = " << prg_ram_size_bytes << std::endl;
-    //std::cout << "mapper = " << mapper_number << std::endl;
-    //std::cout << "nametable_layout = " << nametable_layout << std::endl;
-    //std::cout << "flags_6 = " << std::bitset<8>(header.data.flags_6) << std::endl;
-    //std::cout << "flags_7 = " << std::bitset<8>(header.data.flags_7) << std::endl;
-    
     VNES_LOG::LOG(VNES_LOG::DEBUG, "trainer.has_value() = %d\n", trainer.has_value());
     VNES_LOG::LOG(VNES_LOG::DEBUG, "prg_rom.size() = %u", prg_rom.size());
     VNES_LOG::LOG(VNES_LOG::DEBUG, "chr_rom.size() = %u", chr_rom.size());
@@ -183,7 +171,7 @@ void Cartridge::parse_iNES_header(){
     chr_rom_size_bytes = chr_rom_size_x8KiB * 8192;
     
     // nametable layout
-    nametable_layout = (header.data.flags_6 & 0x01) ? HORIZONTAL : VERTICAL;
+    nametable_layout = (header.data.flags_6 & 0x01) ? VERTICAL : HORIZONTAL;
     // bit 3 of flags_6 also specifies whether an alternate nametable is being used,
     // but its being ignored here since mappers using that feature aren't supported
 
@@ -257,7 +245,7 @@ void Cartridge::parse_iNES2_header(){
         }
 
         // nametable layout
-        nametable_layout = (header.data.flags_6 & 0x01) ? HORIZONTAL : VERTICAL;
+        nametable_layout = (header.data.flags_6 & 0x01) ? VERTICAL : HORIZONTAL;
         // bit 3 of flags_6 also specifies whether an alternate nametable is being used,
         // but its being ignored here since mappers using that feature aren't supported
 

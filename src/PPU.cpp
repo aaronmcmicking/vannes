@@ -58,7 +58,6 @@ uint8_t PPU::register_read(uint16_t addr){
             data = open_bus;
 			break;
         case PPU_OAM_DATA:	// R/W 	OAM Data
-            //data = OAM_PRIMARY[ppu_oam_addr];
             data = oam_primary[ppu_oam_addr] & ((ppu_oam_addr & 0x03U) == 0x02U ? 0xE3U : 0xFFU); // why?
 
 			break;
@@ -134,7 +133,6 @@ void PPU::register_write(uint16_t addr, uint8_t data){
         return;
     }
 
-    // TODO: check for read-only registers
     switch(mod_addr){
         case PPU_CTRL:	// W 	PPU Control 1
             if(!(ppu_ctrl & CTRL_NMI_ENABLE_MASK) // if(rising edge of NMI should be enabled) 
@@ -168,7 +166,6 @@ void PPU::register_write(uint16_t addr, uint8_t data){
         case PPU_SCROLL:	// W 2x 	Background Scroll Position \newline (write X then Y)
             // PPU_SCROLL is 16 bits wide writing to PPU_SCROLL 
             
-            // t register? x register?
             if(!(ppu_register_w & 0x1)){
                 //fine_x = data & 0x07;
                 ppu_register_x = data & 0x07;
@@ -191,12 +188,10 @@ void PPU::register_write(uint16_t addr, uint8_t data){
             }
 			break;
         case PPU_ADDR:	// W 2x 	PPU Address \newline (write upper then lower)
-            // t register? v register?
             if(!(ppu_register_w & 0x1)){
                 ppu_register_t &= 0x00FF;
                 ppu_register_t |= static_cast<uint16_t>(data & 0x3F) << 8;
                 // w=0, first write, high byte
-                //ppu_addr &= 0x00FF; // preserve bits 7-0 and clear 15-8
                 ppu_scroll &= 0x00FF; // preserve bits 7-0 and clear 15-8
                 ppu_scroll |= (data << 8); // update 15-8
                 ppu_register_w = 1;
@@ -212,14 +207,8 @@ void PPU::register_write(uint16_t addr, uint8_t data){
 			break;
         case PPU_DATA:	// R/W 	PPU Data
             // After access, the video memory address will increment by an amount determined by bit 2 of $2000. 
-            // v register?
 
             vram_write(ppu_register_v, data);
-            //if(ppu_addr <= 0x1FFF){
-            //    cart.write_pattern_table(addr, data);
-            //}else{
-            //    vram[ppu_addr] = data;
-            //}
 
             if(ppu_ctrl & CTRL_VRAM_ADDR_INCREMENT_MODE_MASK){ // after access, addr increments by 1 or 32, specified by bit 2 of PPU_CTRL
                 ppu_addr += 32;
@@ -235,33 +224,15 @@ void PPU::register_write(uint16_t addr, uint8_t data){
 
             // DMA is 256 pairs of READ FROM RAM (starting from address 0x[data]00) and writing to OAMDATA (will use current OAMADDR, programmer's responsibility to set proper starting address)
             for(int i = 0x0; i <= 0xFF; i++){
-                // DMABus reads, OMADATA writes
                 uint16_t current_addr = (static_cast<uint16_t>(data) << 8) | i;
-                //register_write(PPU_OAM_DATA, dmabus.read(current_addr));
                 register_write(PPU_OAM_DATA, ram.read(current_addr));
             }
 
-            // TODO: DMA should add 514 cycles to the CPU
-            VNES_LOG::LOG(VNES_LOG::DEBUG, "PPU OAM DMA should add 514 cycles to the CPU");
-            
 			break;
         default:
-            VNES_LOG::LOG(VNES_LOG::ERROR, "Tried to read to bad PPU register address 0x%x", mod_addr);
-            break;
+            VNES_LOG::LOG(VNES_LOG::ERROR, "Tried to read to bad PPU register address 0x%x", mod_addr); break;
     }
 }
-
-/*
- * TODO: PPU is never written to directly:
- *  CPU writes to PPU memory using PPU_ADDR and PPU_DATA
- *  CPU also writes to OAM using PPU_OAM_ADDR and PPU_OAM_DATA
- *  Cartridge mapper maps some of VRAM to CHR ROM
- *
- *  see:    https://www.nesdev.org/wiki/PPU_memory_map
- *          https://forums.nesdev.org/viewtopic.php?t=10297
- *          https://www.nesdev.org/wiki/CHR_ROM_vs._CHR_RAM
- *          https://www.nesdev.org/wiki/PPU_pattern_tables
- */
 
 // private read function, only used by PPU itself
 uint8_t PPU::vram_read(uint16_t addr){
@@ -295,10 +266,10 @@ size_t PPU::nametable_addr(uint16_t addr){
 
     uint8_t physical_table = 0;
     switch(layout){
-        case Cartridge::NametableLayout::HORIZONTAL:
+        case Cartridge::NametableLayout::VERTICAL:
             physical_table = table & 0x01;
             break;
-        case Cartridge::NametableLayout::VERTICAL:
+        case Cartridge::NametableLayout::HORIZONTAL:
             physical_table = table >> 1;
             break;
         // case four_screen?
@@ -321,7 +292,6 @@ void PPU::vram_write(uint16_t addr, uint8_t data){
     uint16_t addr_14b = addr & 0x3FFF; // VRAM address line is only 14 bits wide
     switch(addr_14b){
         case 0x0000 ... 0x1FFF:
-            // 
             //VNES_LOG::LOG(VNES_LOG::ERROR, "Attempted to write to CHR ROM address 0x%x (16 bit address was 0x%x)", addr_14b, addr);
             cart.write_pattern_table(addr_14b, data);
             break;
@@ -337,8 +307,6 @@ void PPU::vram_write(uint16_t addr, uint8_t data){
 
 bool PPU::check_nmi_conditions(){
     return (ppu_ctrl & CTRL_NMI_ENABLE_MASK) && (ppu_status & STATUS_VBLANK_MASK);
-    //return (register_read(PPU_regs::PPU_CTRL) & CTRL_NMI_ENABLE_MASK) && 
-    //        (register_read(PPU_regs::PPU_STATUS) & STATUS_VBLANK_MASK);
 }
 
 bool PPU::poll_nmi(){
@@ -358,8 +326,6 @@ void PPU::power_up(){
     ppu_addr = 0x00;
     ppu_data = 0x00;
 
-
-    //std::fill(std::begin(vram), std::end(vram), 0);
     vram.fill(0);
 
     VNES_LOG::LOG(VNES_LOG::INFO, "Done powering up PPU");
@@ -368,10 +334,8 @@ void PPU::power_up(){
 void PPU::reset(){
     VNES_LOG::LOG(VNES_LOG::INFO, "Resetting PPU");
     cycles_since_reset = 0;
-    frame_cycle = 0;
     scanline = -1;
     dot = 0;
-    //std::fill(std::begin(buffer), std::end(buffer), 0);
     buffer.fill(0);
 
 	ppu_ctrl = 0x00;
@@ -381,9 +345,6 @@ void PPU::reset(){
 	ppu_data = 0x00;
 
     sprite_count = 0;
-    //std::fill(std::begin(sprite_pattern_low), std::end(sprite_pattern_low), 0);
-    //std::fill(std::begin(sprite_pattern_high), std::end(sprite_pattern_high), 0);
-    //std::fill(std::begin(sprite_x_counters), std::end(sprite_x_counters), 0);
     sprite_pattern_low.fill(0);
     sprite_pattern_high.fill(0);
     sprite_x_counters.fill(0);
@@ -428,8 +389,6 @@ void PPU::do_cycles(int cycles_to_do){
 
 void PPU::cycle(){
     // see https://www.nesdev.org/wiki/PPU_rendering
-    //std::cout << "cycle" << std::endl;
-
     if(nmi_delay_cycles != 0){
         nmi_delay_cycles--;
         if(!nmi_delay_cycles && check_nmi_conditions()){
@@ -437,53 +396,25 @@ void PPU::cycle(){
         }
     }
 
-    int dot_modulo = 0; // declare before entering switch
     switch(scanline){
-
-        //case 0 ... 239:
         case -1 ... 239:
             // pre-render line and visible lines
+            
+            // The dummy line, -1 (aka 261) is included in this block since it
+            // behaves the same as scanlines 0-239 (loads the tile data into 
+            // the shift registers for scanline 0), but doesn't render
 
             if(!rendering_enabled()){
                 break;
             }
-
-            if(scanline == -1 && dot == 1){
-                // clear vblank/sprite 0/overflow bits in status register
-                
-                //uint8_t status = register_read(PPU_regs::PPU_STATUS);
-                ppu_status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
-                nmi_delay_cycles = 0;
-                //register_write(PPU_regs::PPU_STATUS, status);
-            }
             
-            /*
-             * The dummy line, -1 (aka 261) is included in this block since it
-             * behaves the same as scanlines 0-239 (loads the tile data into 
-             * the shift registers for scanline 0), but doesn't render
-             */
-
-            if(dot >= 1 && dot < 258){
-                update_background_shift_registers();
-                update_sprite_shift_registers();
-                fetch_background_data();
-            }
-
-            if(dot == 257){
-                load_background_shift_registers();
-                transfer_scroll_x();
-
-                evaluate_sprites();
-                fetch_sprite_patterns(scanline + 1);
-            }
             
             switch(dot){
                 case 0:
                     // idle cycle
                     break;
 
-                //case 1 ... 256:
-                case 1 ... 256:
+                case 1 ... 257:
                     // fetch tile data
                     
                     /*
@@ -512,6 +443,12 @@ void PPU::cycle(){
                      * Also, sprite evaluation for next scanline occurs parallel/independant to these cycles
                      * 
                      */
+            
+                    if(scanline == -1 && dot == 1){
+                        // clear vblank/sprite 0/overflow bits in status register
+                        ppu_status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
+                        nmi_delay_cycles = 0;
+                    }
 
                     if(dot == 2){
                         // sprite 0 hit
@@ -528,54 +465,30 @@ void PPU::cycle(){
                     }
 
                     if(dot == sprite_overflow_dot){
-                      //uint8_t status = register_read(PPU_regs::PPU_STATUS);
                       ppu_status |= STATUS_SPRITE_OVERFLOW_MASK;
-                      //register_write(PPU_regs::PPU_STATUS, status);
                     }
-
-                    //if(dot >= 2 && dot <= 257){
-                    //    //std::cout << "updated regs" << std::endl;
-                    //    update_background_shift_registers();
-                    //    update_sprite_shift_registers();
-                    //    fetch_background_data();
-                    //}
-
-                    //if(dot == 257){
-                    //    load_background_shift_registers();
-                    //    transfer_scroll_x();
-                    //}
 
                     if(dot == 256){
                         increment_scroll_y();
                     }
 
-                    dot_modulo = ((dot-1) % 8) + 1; // dot mod 8, rolling over to 1 instead of 0
-                    switch(dot_modulo){ 
-                        case 1 ... 2:
-                            // nametable byte
-                            break;
+                    if(dot >= 1 && dot < 258){
+                        update_background_shift_registers();
+                        update_sprite_shift_registers();
+                        fetch_background_data();
+                    }
 
-                        case 3 ... 4:
-                            // attribute byte
-                            break;
+                    if(dot == 257){
+                        load_background_shift_registers();
+                        transfer_scroll_x();
 
-                        case 5 ... 6:
-                            // pattern table tile low byte
-                            break;
-
-                        case 7 ... 8:
-                            // pattern table tile high byte
-                            break;
-
-                        default:
-                            VNES_LOG::LOG(VNES_LOG::ERROR, "PPU reached bad memory fetch: tried to do memory fetch for cycle %d: cycle %d, scanline %d", dot, dot, scanline);
-                            break;
-
+                        evaluate_sprites();
+                        fetch_sprite_patterns(scanline + 1);
                     }
 
                     break;
 
-                case 257 ... 320:
+                case 258 ... 320:
                     // fetch sprite tile data for next scanline
 
                     /*
@@ -589,19 +502,9 @@ void PPU::cycle(){
                     if(scanline == -1 && dot >= 280 && dot < 305){
                         transfer_scroll_y();
                     }
-
-                    //if(dot == 257){
-                    //    evaluate_sprites();
-                    //    fetch_sprite_patterns(scanline+1);
-                    //}
                     break;
 
-                //case 321 ... 336:
-                //    // fetch first two tiles for next scanline and load into shift registers
-                //    break;
-
                 case 321 ... 340:
-                //case 337 ... 340:
                     // fetch 2 unused bytes, both the same nametable as fetched 
                     // at the start of the next scanline (MMC5 mapper uses this 
                     // sequence to count scanlines)
@@ -621,10 +524,6 @@ void PPU::cycle(){
                     break;
             }
 
-            // 100,100 just chosen to only print once per frame
-            //if(scanline == 100 && dot == 100){
-            //    std::cout << "check for render pixel" << std::endl;
-            //}
             if(scanline >= 0 && dot >= 1 && dot <= SCREEN_WIDTH_PIXELS){
                 render_pixel();
             }
@@ -646,24 +545,18 @@ void PPU::cycle(){
 
             if(scanline == 241 && dot == 1){
                 // set vblank flag and attempt to raise NMI
-                //uint8_t status = register_read(PPU_regs::PPU_STATUS);
                 ppu_status |= STATUS_VBLANK_MASK;
                 nmi_delay_cycles = 2;
-                //register_write(PPU_regs::PPU_STATUS, status);
-                // do we need to raise nmi right here or does someone else get it?
-                //  CPU::step() checks check_nmi()
             }
             break;
-
-        //case 261:
-        //    // pre-render line (aka scanline -1)
-        //    break;
 
         default:
             VNES_LOG::LOG(VNES_LOG::ERROR, "PPU reached bad scanline: dot %d, scanline %d", dot, scanline);
             break;
     }
 
+
+    // Increment dot and scanline
     dot++;
     if(dot > 340){
         scanline++;
@@ -678,7 +571,6 @@ void PPU::cycle(){
 
 }
 
-// dummy stubs
 void PPU::update_background_shift_registers(){
     if((ppu_mask & MASK_RENDER_BACKGROUND_MASK) == 0){
         return;
@@ -762,7 +654,6 @@ void PPU::increment_scroll_y(){
     uint8_t coarse_y = static_cast<uint8_t>((ppu_register_v >> 5) & 0x0001F);
     if(coarse_y == 29){
         coarse_y = 0;
-        //ppu_register_v ^= 0x8000;
         ppu_register_v ^= 0x0800;
     }else if(coarse_y == 31){
         coarse_y = 0;
@@ -827,7 +718,6 @@ void PPU::fetch_background_data(){
 }
 
 void PPU::evaluate_sprites(){
-    //active_sprites.fill({});
     oam_secondary.fill({});
     sprite_count = 0;
     sprite_zero_possible = false;
@@ -1039,40 +929,7 @@ void PPU::render_pixel(){
 
     uint8_t rendered_pixel = vram_read(palette_addr);
 
-    // 100,100 just chosen to only print once per frame
-    //if(scanline == 100 && dot == 100){
-    //    std::cout << "palette_addr was " << static_cast<int>(palette_addr & 0x00FF) << std::endl;
-    //    std::cout << "rendered buffer[" << static_cast<int>(pixel_index) << "] = " << static_cast<int>(rendered_pixel) << std::endl;
-    //}
-
     buffer[pixel_index] = rendered_pixel;
 }
-
-/*
-void PPU::cycle(){
-    cycles_since_reset++;
-    frame_cycles++;
-    if(scanline_cycles == 341){
-        scanline_cycles = 0;
-        scanline++;
-        if(scanline > 262){
-            scanline = -1;
-            // TODO: signal frame complete
-            //vblank = true;
-        }
-    }else{
-        scanline_cycles++;
-    }
-
-    if(scanline == 241 && dot == 1){ // start of vBlank
-        internal_write(PPU_STATUS, internal_read(PPU_STATUS) | 0x80);
-    }else if(scanline == 261 && dot == 1){ // end of vBlank
-                                           // at dot 1 (second dot) of pre-render line (20 lines after start of vBlank)
-                                           // clear all of PPU_STATUS except PPU open bus
-        internal_write(PPU_STATUS, internal_read(PPU_STATUS) & 0x1F);
-    }
-
-}
-*/
 
 

@@ -8,62 +8,40 @@
 CPU::CPU(RAM& _ram, PPU& _ppu): ram {_ram}, ppu {_ppu}{
     VNES_LOG::LOG(VNES_LOG::INFO, "Constructing CPU...");
     power_up();
-    //printf("after powerup, PC is (decimal) %u\n", program_counter);
 }
 
 void CPU::step(){
     using namespace VNES_LOG;
 
-    //printf("cpu step\n");
-
-    //auto program_counter_before = program_counter;
-    //if(program_counter_before == 0x90E6 || program_counter_before == 0x802b){
-    //    set_log_level(DEBUG);
-    //}
-
     uint8_t opcode = fetch_instruction();
-    LOG(DEBUG, "Fetched opcode 0x%02x from address 0x%04x", opcode, program_counter);
+
+    std::stringstream ss {};
+    ss << (OPCODE)opcode;
+    LOG(DEBUG, "Fetched opcode %-8s (0x%02x) from address 0x%04x", ss.str().c_str(), opcode, program_counter);
+    
     uint64_t cycles_before = frame_cycles;
     execute_instruction(opcode);
     int cycles_done = frame_cycles - cycles_before; 
     cycles_since_reset += cycles_done;
+
     LOG(DEBUG, "Opcode consumed %d cycles (%lld this frame)", cycles_done, frame_cycles);
+
     program_counter++;
 
     ppu.do_cycles(cycles_done*3);
 
-    //if(ppu.check_nmi()){ // start of vblank
     if(ppu.poll_nmi()){ // start of vblank
         raise_interrupt(false, false);
     }
 
     if(ppu.frame_done){
-        LOG(DEBUG, "Finished frame");
+        LOG(DEBUG, "PPU finished frame after %lld CPU cycles", frame_cycles);
         frame_cycles = 0;
     }
-    std::stringstream ss {};
-    ss << (OPCODE)opcode;
-    //VNES_LOG::LOG(VNES_LOG::DEBUG, "Executing instruction %s", ss.str().c_str());
-    //LOG(INFO, "%x  %s  A:%x X:%x Y:%x P:%x SP:%x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+
+    LOG(DEBUG, "%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
     //printf("%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter_before, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
 
-    //uint32_t addr = 0x0180;
-    //while(addr <= 0x2000){
-    //    uint8_t data = ram.read(addr);
-    //    if(true || data == 0x33){ printf("Address 0x%x has value 0x%x\n", addr, data); }
-    //    addr += 0x0800;
-    //}
-    
-    //if(program_counter == 0xc6be && program_counter_before == 0xc6bd){
-    ////if(program_counter == 0xCED1){
-    //    std::cout  << "found" << std::endl;
-    //    int d;
-    //    std::cin >> d;
-    //}
-
-    //set_log_level(WARN);
-    //if(program_counter_before == 0x90E6){
-    //}
 }
 
 inline uint8_t CPU::fetch_instruction(){
@@ -71,13 +49,6 @@ inline uint8_t CPU::fetch_instruction(){
 }
 
 inline uint8_t CPU::read_mem(uint16_t addr){
-    //if(addr == 0x0180){
-    //    printf("Read from 0x0180 (PC is %x)\n", program_counter);
-    //    //do 
-    //    //{
-    //    //} while (std::cin.get() != '\n');
-    //}
-
     switch(addr){
         case 0x2000 ... 0x3FFF: // PPU 
             return ppu.register_read(addr);
@@ -92,19 +63,17 @@ inline uint8_t CPU::read_mem(uint16_t addr){
 }
 
 inline void CPU::write_mem(uint16_t addr, uint8_t data){
-    //if(addr == 0x0180){
-    //    printf("Write to 0x0180 with data %2x (PC is %x)\n", data, program_counter);
-    //    do 
-    //    {
-    //    } while (std::cin.get() != '\n');
-    //}
-
     switch(addr){
         case 0x2000 ... 0x3FFF: // PPU 
             ppu.register_write(addr, data);
             break;
         case 0x4014: // 0x4014 is PPU OAM register
             ppu.register_write(addr, data); 
+            // A DMA transfer halts the CPU and then performs 256 R/W pairs 
+            // to transfer data to the PPU, and consumes 514 CPU cycles. 
+            // (Technically, it may be 513 or 514 since the DMA must
+            // wait to align with get/put cycles, but this is close enough)
+            frame_cycles += 514;
             break;
         default:
             ram.write(addr, data);
@@ -113,12 +82,10 @@ inline void CPU::write_mem(uint16_t addr, uint8_t data){
 }
 
 inline void CPU::push_stack(uint8_t data){
-    //write_mem(stack_pointer--, data);
     write_mem(0x0100 | static_cast<uint16_t>(stack_pointer--), data);
 }
 
 inline uint8_t CPU::pop_stack(){
-    //return read_mem(++stack_pointer);
     return read_mem(0x0100 | static_cast<uint16_t>(++stack_pointer));
 }
 
@@ -138,7 +105,6 @@ uint16_t CPU::read_nmi_vec(){
 }
 
 void CPU::write_reset_vec(uint16_t data){
-	//VNES_LOG::LOG(VNES_LOG::WARN, "write_reset_vec(): Check that I'm implemented correctly!");
     write_mem(RAM::VEC_ADDR::RESET_VEC, (uint8_t)data); // LB
     write_mem(RAM::VEC_ADDR::RESET_VEC + 1, (uint8_t)(data >> 8)); // HB
 }
@@ -152,13 +118,11 @@ uint16_t CPU::read_reset_vec(){
 }
 
 void CPU::write_brk_vec(uint16_t data){
-	VNES_LOG::LOG(VNES_LOG::WARN, "write_brk_vec(): Check that I'm implemented correctly!");
     write_mem(RAM::VEC_ADDR::BRK_VEC, (uint8_t)data); // LB
     write_mem(RAM::VEC_ADDR::BRK_VEC + 1, (uint8_t)(data >> 8)); // HB
 }
 
 uint16_t CPU::read_brk_vec(){
-	VNES_LOG::LOG(VNES_LOG::WARN, "read_brk_vec(): Check that I'm implemented correctly!");
     uint16_t data = 0;
     data |= read_mem(RAM::VEC_ADDR::BRK_VEC + 1); // HB
     data <<= 8;
@@ -193,16 +157,6 @@ void CPU::reset(){
     ppu.reset();
 }
 
-//void CPU::engage_reset(){
-//	VNES_LOG::LOG(VNES_LOG::INFO, "Engaged reset signal");
-//	VNES_LOG::LOG(VNES_LOG::ERROR, "Reset signal is not implemented!");
-//}
-//
-//void CPU::release_reset(){
-//	VNES_LOG::LOG(VNES_LOG::INFO, "Releasing reset signal");
-//	VNES_LOG::LOG(VNES_LOG::ERROR, "Reset signal is not implemented!");
-//}
-
 // Interrupt routines differ for maskable (BRK/IRQ) and non-maskable
 // interrupts. However, the return-from-interrupt sequence 
 // is the same (see: RTI())
@@ -212,7 +166,8 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
         push_stack(program_counter);
     };
 
-    if(maskable && CPU::MASKABLE_IRQ && interrupt_disable_f){
+    //if(maskable && CPU::MASKABLE_IRQ && interrupt_disable_f){
+    if(maskable && interrupt_disable_f){
         return;
     }
 
@@ -239,7 +194,6 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
 }
 
 uint8_t CPU::status_as_int(){ 
-    //VNES_LOG::LOG(VNES_LOG::WARN, "status_as_int: Check that I'm implemented right!");
     uint8_t status = 0b00100000; // bit 5 is always 1
     if(negative_f)            status |= 0b10000000;
     if(overflow_f)            status |= 0b01000000;
@@ -268,8 +222,8 @@ void CPU::add_cycle_if_page_crossed(uint16_t base_addr,
     bool check_in_this_mode = (std::find(modes.begin(), modes.end(), mode) != modes.end());
     if(check_in_this_mode){
         uint16_t result_addr = base_addr + offset;
-        base_addr &= 0xF0;
-        result_addr &= 0xF0;
+        base_addr &= 0xFF00;
+        result_addr &= 0xFF00;
         if(base_addr != result_addr){
             // page crossed
             frame_cycles++;
@@ -277,11 +231,9 @@ void CPU::add_cycle_if_page_crossed(uint16_t base_addr,
     }
 }
 
-// TODO: verify that page wrapping / page crossing is implemented correctly
 uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_crossing_modes = AddrModeVec{}){
     using namespace VNES_LOG;
     uint16_t addr = 0;
-    //uint8_t zpg_ptr = 0; // a pointer into the zero page is sometimes needed
     uint16_t zpg_ptr = 0; // a pointer into the zero page is sometimes needed
     uint16_t ptr = 0; // pointer for INDIRECT
     (void)ptr;
@@ -317,10 +269,6 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             LOG(ERROR, "Tried to fetch address while in Implied mode. This attempt shouldn't happen!\n");
 			break;
 		case IND:
-            //zpg_ptr = read_mem(++program_counter);
-            //addr |= read_mem(zpg_ptr);
-            //addr |= (read_mem(++zpg_ptr) << 8);
-
             {
             ptr = read_mem(++program_counter);
             ptr |= static_cast<uint16_t>(read_mem(++program_counter)) << 8;
@@ -354,13 +302,11 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
 		case ZPGX:
             addr |= read_mem(++program_counter);
             addr += index_X;
-            // mod 256 needed?
             addr &= 0x00FF;
 			break;
 		case ZPGY:
             addr |= read_mem(++program_counter);
             addr += index_Y;
-            // mod 256 needed?
             addr &= 0x00FF;
 			break;
         default:
@@ -368,13 +314,11 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             VNES_ASSERT(0 && "Unreachable");
             break;
     }
-    //if(addr % 0x0800 == 0x0180) { printf("Addr 0x%x mirrors or is 0x0180\n", addr); }
     return addr;
 }
 
 // returns cycles passed
-int CPU::execute_instruction(uint8_t instruction){
-    //using namespace VNES_LOG;
+void CPU::execute_instruction(uint8_t instruction){
     std::stringstream ss {};
     ss << (OPCODE)instruction;
     VNES_LOG::LOG(VNES_LOG::DEBUG, "Executing instruction %s", ss.str().c_str());
@@ -1777,10 +1721,7 @@ int CPU::execute_instruction(uint8_t instruction){
             VNES_LOG::LOG(VNES_LOG::FATAL, "Got unreachable instruction! How is this possible??? Bad instruction was %s\n", instruction);
             break;
     }
-    //VNES_LOG::LOG(VNES_LOG::ERROR, "Cycle counting not implemented yet! Returning 1 cycle passed");
-    return 0;
 } // execute_instruction
-
 
 void CPU::LDA(enum ADDRESSING_MODE mode){
     accumulator = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
@@ -1903,7 +1844,6 @@ void CPU::BIT(enum ADDRESSING_MODE mode){
 void CPU::ADC(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
     uint16_t result = (uint16_t)data + accumulator + carry_f;
-    //printf("data = 0x%2x, accumulator = 0x%2x, carry_f = %d, result = 0x%4x\n", data, accumulator, carry_f, result);
     carry_f     = (result > 0b11111111); 
     overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
     negative_f  = (result & 0b10000000);
@@ -1919,14 +1859,12 @@ void CPU::SBC(enum ADDRESSING_MODE mode){
     data ^= 0xFF;
 
     uint16_t result = static_cast<uint16_t>(data) + accumulator + (carry_f ? 1 : 0);
-    //printf("in:  data = 0x%02x, accumulator = 0x%02x, carry_f = %d, result = 0x%04x\n", data, accumulator, carry_f, result);
     carry_f     = (result & 0xFF00) ? 1 : 0; // Here, the "carry" bit is the Borrow and should be
-                                          // inverted before being stored in carry_f
+                                             // inverted before being stored in carry_f
     overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
     negative_f  = (result & 0b10000000) ? 1 : 0;
     zero_f      = (static_cast<uint8_t>(result) == 0);
     accumulator = static_cast<uint8_t>(result);
-    //printf("out: accumulator = 0x%02x, carry_f = %d, overflow_f = %d, negative_f = %d, zero_f = %d\n", accumulator, carry_f, overflow_f, negative_f, zero_f);
 }
 
 void CPU::CMP(enum ADDRESSING_MODE mode){
@@ -2110,20 +2048,17 @@ void CPU::RTS(){
 /* Branches */
 void CPU::branch(bit condition){
     if(condition){
-        VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): took branch");
-        int8_t rel_addr = static_cast<int8_t>(fetch_address(REL));
-        VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): pc is 0x%4x, relative offset is %d", program_counter, rel_addr);
-        frame_cycles++; // add cycle if branch taken
-        add_cycle_if_page_crossed(program_counter - 1, rel_addr, REL, AddrModeVec{REL}); // add cycle if branch crosses page
-        
         // rel_addr is a signed (2's complement) 8-bit integer denoting the offset
         // from the instruction after the Branch operand
-        // ie:          operand (-3) v v next instruction
-        //      8000: 00 00 00 00 BCC FD 00
-        //                      ^ target
-        int32_t pc_signed = static_cast<int32_t>(program_counter);
-        pc_signed += static_cast<int32_t>(rel_addr);
-        program_counter = static_cast<uint16_t>(pc_signed);
+        // ie:                        v operand (-5)  
+        //      8000: 00 00 00 00 BCC FB 00
+        //               ^ target        ^ next instruction
+
+        uint8_t rel_addr = fetch_address(REL);
+        VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): Took branch. program_counter is 0x%4x, relative offset is %d", program_counter, rel_addr);
+        frame_cycles++;
+        add_cycle_if_page_crossed(program_counter-1, rel_addr, REL, AddrModeVec{REL});
+        program_counter += static_cast<uint16_t>(rel_addr) | (rel_addr & 0x80 ? 0xFF00 : 0x0000); // sign extension
         VNES_LOG::LOG(VNES_LOG::DEBUG, "branch(): program_counter is 0x%4x after branch() (step() will increment 1 byte forward after branch() returns)", program_counter);
 
     }else{
@@ -2197,7 +2132,6 @@ void CPU::SEI(){
 
 /* System Functions */
 void CPU::BRK(){
-    //VNES_LOG::LOG(VNES_LOG::WARN, "Should BRK() handled the byte after the BRK opcode (byte is 'reason for interrupt/brk')? Investigate this!");
     program_counter += 2;
     raise_interrupt(true, true); // raise as maskable, set B flag
 }

@@ -1,5 +1,6 @@
 #include <vannes/Mapper.hpp>
 #include <vector>
+#include <array>
 
 class Mapper000 : public Mapper{
     public:
@@ -13,7 +14,7 @@ class Mapper000 : public Mapper{
         // provided by constructor
         std::vector<uint8_t>& prg_rom;
         std::vector<uint8_t>& chr_rom;
-        uint8_t prg_ram[0x2000] {}; // Original hardware Mapper000 doesn't contain this memory, but some emulators included it,
+        std::array<uint8_t, 0x2000> prg_ram {}; // Original hardware Mapper000 doesn't contain this memory, but some emulators included it,
                                     // so for compatibility 8KiB is included just in case
 
         // if the program data loaded from the cart is less than 16kb, then 
