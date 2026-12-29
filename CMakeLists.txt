@@ -104,6 +104,36 @@ target_link_libraries(testemu
 # tests 
 ###############
 
+###############
+# nestest - CPU testing ROM developed by kevtris
+###############
+add_executable(nestest
+    nestest.cpp
+    ${all_src}
+)
+
+target_include_directories(nestest
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+set_property(TARGET nestest PROPERTY CXX_STANDARD 20)
+
+target_link_libraries(nestest
+    PRIVATE
+        project_options
+
+        -lraylib
+        -lGL
+        -lm
+        -lpthread
+        -ldl
+        -lrt
+        -lX11
+)
+
+## Unit Tests
+
 # fetch doctest.h
 include(FetchContent)
 
