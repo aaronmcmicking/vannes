@@ -39,7 +39,7 @@ void CPU::step(){
         frame_cycles = 0;
     }
 
-    LOG(DEBUG, "%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+    LOG(DEBUG, "%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status, stack_pointer);
     //printf("%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter_before, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
 
 }
@@ -139,12 +139,11 @@ void CPU::power_up(){
     // have no effect as the processor is in a disabled state during start-up.
 	VNES_LOG::LOG(VNES_LOG::INFO, "Entered power-up sequence");
     VNES_LOG::LOG(VNES_LOG::DEBUG, "power_up(): Check that I'm implemented right!");
-    interrupt_disable_f = 1;
+    status_flags.interrupt_disable = 1;
     stack_pointer = 0x00; // reset() will decrement to 0xFD
-    set_status_reg(0x24);
-    //program_counter = read_reset_vec();
+    status = 0x24;
     reset();
-    VNES_LOG::LOG(VNES_LOG::DEBUG, "After reset, SP is 0x%x and status reg is 0x%x", stack_pointer, status_as_int());
+    VNES_LOG::LOG(VNES_LOG::DEBUG, "After reset, SP is 0x%02x and status reg is 0x%02x", stack_pointer, status);
     VNES_LOG::LOG(VNES_LOG::INFO, "Power-up sequence done");
 }
 
@@ -153,7 +152,7 @@ void CPU::reset(){
     program_counter = read_reset_vec();
     VNES_LOG::LOG(VNES_LOG::INFO, "Loaded RESET Vec to PC. PC is now 0x%x.", program_counter);
     stack_pointer -= 3;
-    interrupt_disable_f = 1;
+    status_flags.interrupt_disable = 1;
     ppu.reset();
 }
 
@@ -167,7 +166,7 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
     };
 
     //if(maskable && CPU::MASKABLE_IRQ && interrupt_disable_f){
-    if(maskable && interrupt_disable_f){
+    if(maskable && status_flags.interrupt_disable){
         return;
     }
 
@@ -175,11 +174,11 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
     // and P is stored before I is asserted, 
     // I will always be deasserted by RTI
     push_program_counter();
-    uint8_t status = status_as_int();
+    uint8_t stack_status = status;
     if(from_instruction){
-        status |= 0x10; // set b flag
+        stack_status |= 0x10; // set b flag
     }
-    push_stack(status);
+    push_stack(stack_status);
     if(maskable){
         program_counter = read_brk_vec();
         program_counter--; // step() will increment when this returns
@@ -190,29 +189,7 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
         // will execute the first instruction of the the NMI before incrementing
     }
     frame_cycles++;
-    interrupt_disable_f = 1;
-}
-
-uint8_t CPU::status_as_int(){ 
-    uint8_t status = 0b00100000; // bit 5 is always 1
-    if(negative_f)            status |= 0b10000000;
-    if(overflow_f)            status |= 0b01000000;
-    if(b_flag_f)              status |= 0b00010000;
-    if(decimal_f)             status |= 0b00001000;
-    if(interrupt_disable_f)   status |= 0b00000100;
-    if(zero_f)                status |= 0b00000010;
-    if(carry_f)               status |= 0b00000001;
-    return status;
-}
-
-void CPU::set_status_reg(uint8_t status){
-    negative_f          = (status & 0b10000000);
-    overflow_f          = (status & 0b01000000);
-    b_flag_f            = (status & 0b00010000);
-    decimal_f           = (status & 0b00001000);
-    interrupt_disable_f = (status & 0b00000100);
-    zero_f              = (status & 0b00000010);
-    carry_f             = (status & 0b00000001);
+    status_flags.interrupt_disable = 1;
 }
 
 void CPU::add_cycle_if_page_crossed(uint16_t base_addr, 
@@ -954,189 +931,189 @@ void CPU::execute_instruction(uint8_t instruction){
         /* Illegal NOP's */
         case NOP_IMM_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMM_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMM_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMM_ILL3:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMM_ILL4:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPG_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPG_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPG_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL3:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL4:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ZPGX_ILL5:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL3:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL4:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_IMPL_ILL5:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABS_ILL :
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL3:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL4:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case NOP_ABSX_ILL5:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1145,84 +1122,84 @@ void CPU::execute_instruction(uint8_t instruction){
         /* JAM instructions cause the CPU to loop/halt indefinitely */
         case JAM_IMPL_ILL0:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL2:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL3:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL4:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL5:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL6:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL7:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL8:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL9:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL10:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case JAM_IMPL_ILL11:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1232,49 +1209,49 @@ void CPU::execute_instruction(uint8_t instruction){
         /* SLO = ASL combined with ORA */
         case SLO_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_ZPGX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SLO_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1283,49 +1260,49 @@ void CPU::execute_instruction(uint8_t instruction){
         /* RLA = AND combined with ROL */
 		case RLA_INDX_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_INDY_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_ZPG_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_ZPGX_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_ABSY_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_ABS_ILL:
         	VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
 		case RLA_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1334,49 +1311,49 @@ void CPU::execute_instruction(uint8_t instruction){
         /* SRE = LSR combined with EOR */
         case SRE_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_ZPGX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SRE_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1385,49 +1362,49 @@ void CPU::execute_instruction(uint8_t instruction){
         /* RRA = ROR combined with ADC */
         case RRA_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_ZPGX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case RRA_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1436,21 +1413,21 @@ void CPU::execute_instruction(uint8_t instruction){
         /* SAX */
         case SAX_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SAX_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SAX_ZPGY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1459,42 +1436,42 @@ void CPU::execute_instruction(uint8_t instruction){
 
             /* LAX = LDA combined with LDX */
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAX_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAX_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAX_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAX_ZPGY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAX_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1503,56 +1480,56 @@ void CPU::execute_instruction(uint8_t instruction){
 
             /* DCP = LDA combined with TSX */
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_ZPGX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case DCP_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1561,49 +1538,49 @@ void CPU::execute_instruction(uint8_t instruction){
         /* ISC = INC combined with SBC */
         case ISC_INDX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_ZPG_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_ZPGX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_ABS_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ISC_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1612,12 +1589,12 @@ void CPU::execute_instruction(uint8_t instruction){
         /* ANC = AND combined with set C */
         case ANC_IMM_ILL0:
             //VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
             VNES_LOG::LOG(VNES_LOG::WARN, "Executing illegal opcode that happens to have implementation.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1626,7 +1603,7 @@ void CPU::execute_instruction(uint8_t instruction){
 			break;
         case ANC_IMM_ILL1:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1635,84 +1612,84 @@ void CPU::execute_instruction(uint8_t instruction){
         // misc
         case ALR_IMM_ILL:    // ALR = AND combined with LSR
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ARR_IMM_ILL:    // ARR = AND combined with ROR
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case ANE_IMM_ILL:    // ANE = ANDX combined with AND
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SHA_INDY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SHA_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SHY_ABSX_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SHX_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case TAS_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LXA_IMM_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case LAS_ABSY_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case SBX_IMM_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
 			break;
         case USBC_IMM_ILL:
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to execute unimplemented illegal opcode. Continuing with no effect.");
-			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+			VNES_LOG::LOG(VNES_LOG::DEBUG, "Illegal opcode: %4x  %2x  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter, instruction, accumulator, index_X, index_Y, status, stack_pointer);
 			if(crash_on_illegal_opcode){ 
 				VNES_ASSERT(0 && "Illegal opcode");
 			}
@@ -1723,22 +1700,24 @@ void CPU::execute_instruction(uint8_t instruction){
     }
 } // execute_instruction
 
+void CPU::set_negative_zero_flags(uint8_t value){
+    status_flags.zero      = (value == 0);
+    status_flags.negative  = (value & 0x80) ? 1 : 0;
+}
+
 void CPU::LDA(enum ADDRESSING_MODE mode){
     accumulator = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::LDX(enum ADDRESSING_MODE mode){
     index_X = read_mem(fetch_address(mode, AddrModeVec{ABSY}));
-    zero_f      = (index_X == 0);
-    negative_f  = (index_X & 0b10000000);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::LDY(enum ADDRESSING_MODE mode){
     index_Y = read_mem(fetch_address(mode, AddrModeVec{ABSX}));
-    zero_f      = (index_Y == 0);
-    negative_f  = (index_Y & 0b10000000);
+    set_negative_zero_flags(index_Y);
 }
 
 void CPU::STA(enum ADDRESSING_MODE mode){
@@ -1757,34 +1736,29 @@ void CPU::STY(enum ADDRESSING_MODE mode){
 /* Register Transfers */
 void CPU::TAX(){
     index_X = accumulator;
-    zero_f      = (index_X == 0);
-    negative_f  = (index_X & 0b10000000);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::TAY(){
     index_Y = accumulator;
-    zero_f      = (index_Y == 0);
-    negative_f  = (index_Y & 0b10000000);
+    set_negative_zero_flags(index_Y);
 }
 
 void CPU::TXA(){
     accumulator = index_X;
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::TYA(){
     accumulator = index_Y;
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(index_Y);
 }
 
 
 /* Stack Operations */
 void CPU::TSX(){
     index_X = stack_pointer;
-    zero_f      = (index_X == 0);
-    negative_f  = (index_X & 0b10000000);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::TXS(){
@@ -1796,59 +1770,55 @@ void CPU::PHA(){
 }
 
 void CPU::PHP(){
-    push_stack(status_as_int() | 0b0011'0000); // set unused bit and b_flag as push occurs, but don't modify the actual register
+    push_stack(status | 0x30); // set unused bit and b_flag as push occurs, but don't modify the actual register
 }
 
 void CPU::PLA(){
     VNES_LOG::LOG(VNES_LOG::Severity::DEBUG, "Am I implemented correctly? What does 'pull accumulator from stack' mean?");
     accumulator = pop_stack();
-    zero_f = (accumulator == 0);
-    negative_f = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::PLP(){
     VNES_LOG::LOG(VNES_LOG::Severity::DEBUG, "Am I implemented correctly? What does 'pull processor status from stack' mean?");
-    set_status_reg(pop_stack() & 0b11101111); // ignore B flag
+    status = (pop_stack() & 0xEF) | 0x20; // ignore B flag, unused flag always 1
 }
 
 
 /* Logical */
 void CPU::AND(enum ADDRESSING_MODE mode){
     accumulator = accumulator & read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::EOR(enum ADDRESSING_MODE mode){
     accumulator = accumulator ^ read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::ORA(enum ADDRESSING_MODE mode){
     accumulator = accumulator | read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::BIT(enum ADDRESSING_MODE mode){
     uint8_t val = read_mem(fetch_address(mode));
     uint8_t result = accumulator & val;
-    zero_f      = (result == 0);
-    negative_f  = (val & 0b10000000);
-    overflow_f  = (val & 0b01000000);
+
+    status_flags.zero      = (result == 0);
+    status_flags.negative  = (val & 0x80) ? 1 : 0;
+    status_flags.overflow  = (val & 0x40) ? 1 : 0;
 }
 
 
 /* Arithmetic */
 void CPU::ADC(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    uint16_t result = (uint16_t)data + accumulator + carry_f;
-    carry_f     = (result > 0b11111111); 
-    overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
-    negative_f  = (result & 0b10000000);
-    zero_f      = ((uint8_t)result == 0);
-    accumulator = (uint8_t)result;
+    uint16_t result = (uint16_t)data + accumulator + status_flags.carry;
+    status_flags.carry     = (result > 0xFF); 
+    status_flags.overflow  = ((accumulator ^ result) & (data ^ result) & 0x80) ? 1 : 0; // if bit 7 changed from both accumulator and data
+    set_negative_zero_flags(static_cast<uint8_t>(result));
+    accumulator = static_cast<uint8_t>(result);
 }
 
 void CPU::SBC(enum ADDRESSING_MODE mode){
@@ -1858,34 +1828,30 @@ void CPU::SBC(enum ADDRESSING_MODE mode){
     // with the complement of data
     data ^= 0xFF;
 
-    uint16_t result = static_cast<uint16_t>(data) + accumulator + (carry_f ? 1 : 0);
-    carry_f     = (result & 0xFF00) ? 1 : 0; // Here, the "carry" bit is the Borrow and should be
-                                             // inverted before being stored in carry_f
-    overflow_f  = (accumulator ^ result) & (data ^ result) & 0b10000000; // if bit 7 changed from both accumulator and data
-    negative_f  = (result & 0b10000000) ? 1 : 0;
-    zero_f      = (static_cast<uint8_t>(result) == 0);
+    uint16_t result = static_cast<uint16_t>(data) + accumulator + (status_flags.carry ? 1 : 0);
+    status_flags.carry     = (result & 0xFF00) ? 1 : 0; // Here, the "carry" bit is the Borrow and should be
+                                             // inverted before being stored in carry
+    status_flags.overflow  = ((accumulator ^ result) & (data ^ result) & 0b10000000) ? 1 : 0; // if bit 7 changed from both accumulator and data
+    set_negative_zero_flags(static_cast<uint8_t>(result));
     accumulator = static_cast<uint8_t>(result);
 }
 
 void CPU::CMP(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == data);
-    negative_f  = ((accumulator - data) & 0b10000000);
-    carry_f     = (accumulator >= data);
+    set_negative_zero_flags(accumulator - data);
+    status_flags.carry = (accumulator >= data);
 }
 
 void CPU::CPX(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode));
-    zero_f      = (index_X == data);
-    carry_f     = (index_X >= data);
-    negative_f  = ((index_X - data) & 0b10000000);
+    set_negative_zero_flags(index_X - data);
+    status_flags.carry = (index_X >= data);
 }
 
 void CPU::CPY(enum ADDRESSING_MODE mode){
     uint8_t data = read_mem(fetch_address(mode));
-    zero_f      = (index_Y == data);
-    negative_f  = ((index_Y - data) & 0b10000000);
-    carry_f     = (index_Y >= data);
+    set_negative_zero_flags(index_Y - data);
+    status_flags.carry = (index_Y >= data);
 }
 
 
@@ -1894,42 +1860,36 @@ void CPU::INC(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     uint8_t data = read_mem(addr);
     data++;
-    negative_f  = (data & 0b10000000);
-    zero_f      = (data == 0);
+    set_negative_zero_flags(data);
     write_mem(addr, data);
 }
 
 void CPU::INX(){
     index_X++;
-    negative_f  = (index_X & 0b10000000);
-    zero_f      = (index_X == 0);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::INY(){
     index_Y++;
-    negative_f  = (index_Y & 0b10000000);
-    zero_f      = (index_Y == 0);
+    set_negative_zero_flags(index_Y);
 }
 
 void CPU::DEC(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     int8_t data = read_mem(addr); // cast to signed
     data--;
-    negative_f  = (data & 0b10000000);
-    zero_f      = (data == 0);
+    set_negative_zero_flags(data);
     write_mem(addr, data);
 }
 
 void CPU::DEX(){
     index_X--;
-    negative_f  = (index_X & 0b10000000);
-    zero_f      = (index_X == 0);
+    set_negative_zero_flags(index_X);
 }
 
 void CPU::DEY(){
     index_Y--;
-    negative_f  = (index_Y & 0b10000000);
-    zero_f      = (index_Y == 0);
+    set_negative_zero_flags(index_Y);
 }
 
 
@@ -1937,84 +1897,78 @@ void CPU::DEY(){
 void CPU::ASL(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     uint8_t data = read_mem(addr);;
-    carry_f     = (data & 0b10000000); // the top bit is shifted into carry_f
+    status_flags.carry = (data & 0x80) ? 1 : 0; // the top bit is shifted into carry_f
     data = data << 1;
-    negative_f  = (data & 0b10000000);
-    zero_f      = (data == 0);
+    set_negative_zero_flags(data);
     write_mem(addr, data);
 }
 
 void CPU::ASL_eACC(){
-    carry_f     = (accumulator & 0b10000000); // the top bit is shifted into carry_f
+    status_flags.carry = (accumulator & 0x80) ? 1 : 0; // the top bit is shifted into carry_f
     accumulator = accumulator << 1;
-    negative_f  = (accumulator & 0b10000000);
-    zero_f      = (accumulator == 0);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::LSR(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     uint8_t data = read_mem(addr);;
-    carry_f     = (data & 0b00000001); // lowest bit shifts into carry_f
-    negative_f  = 0; // result is always positive (bit 7 always 0)
-    data = data >> 1; 
-    zero_f      = (data == 0);
+    status_flags.carry     = (data & 0x01) ? 1 : 0; // lowest bit shifts into carry_f
+    data                   = data >> 1; 
+    set_negative_zero_flags(data); // negative will always be 0
     write_mem(addr, data);
 }
 
 void CPU::LSR_eACC(){
-    carry_f     = (accumulator & 0b00000001); // lowest bit shifts into carry_f
-    negative_f  = 0; // result is always positive (bit 7 always 0)
+    status_flags.carry     = (accumulator & 0x01); // lowest bit shifts into carry_f
     accumulator = accumulator >> 1; 
-    zero_f      = (accumulator == 0);
+    set_negative_zero_flags(accumulator); // negative will always be 0
 }
 
 void CPU::ROL(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     uint8_t data = read_mem(addr);
 
-    bit new_bit0    = carry_f;
-    carry_f         = (data & 0b10000000);
+    uint8_t new_bit0    = status_flags.carry;
+    status_flags.carry         = (data & 0x80) ? 1 : 0;
     data            = data << 1;
     data            |= new_bit0;
 
-    negative_f  = (data & 0b10000000);
-    zero_f      = (data == 0);
+    set_negative_zero_flags(data);
     write_mem(addr, data);
 }
 
 void CPU::ROL_eACC(){
-    bit new_bit0    = carry_f;
-    carry_f         = (accumulator & 0b10000000);
+    uint8_t new_bit0    = status_flags.carry;
+    status_flags.carry         = (accumulator & 0x80) ? 1 : 0;
     accumulator     = accumulator << 1;
     accumulator     |= new_bit0;
 
-    negative_f  = (accumulator & 0b10000000);
-    zero_f      = (accumulator == 0);
+    set_negative_zero_flags(accumulator);
 }
 
 void CPU::ROR(enum ADDRESSING_MODE mode){
     uint16_t addr = fetch_address(mode);
     uint8_t data = read_mem(addr);
 
-    bit new_carry_f = (data & 0b00000001);
+    uint8_t new_carry = (data & 0x01);
     data = data >> 1;
 
-    if(carry_f) data |= 0b10000000;
-    negative_f  = carry_f;
-    zero_f      = (data == 0);
-    carry_f     = new_carry_f;
+    if(status_flags.carry){ data |= 0x80; }
+    status_flags.negative  = status_flags.carry;
+    status_flags.zero      = (data == 0);
+    status_flags.carry     = new_carry;
 
     write_mem(addr, data);
 }
 
 void CPU::ROR_eACC(){
-    bit new_carry_f = (accumulator & 0b00000001);
+    uint8_t new_carry = (accumulator & 0x01);
     accumulator = accumulator >> 1;
 
-    if(carry_f) accumulator |= 0b10000000;
-    negative_f  = carry_f;
-    zero_f      = (accumulator == 0);
-    carry_f     = new_carry_f;
+    if(status_flags.carry){ accumulator |= 0x80; }
+    status_flags.negative  = status_flags.carry;
+    status_flags.zero      = (accumulator == 0);
+    status_flags.carry     = new_carry;
 }
 
 
@@ -2046,7 +2000,7 @@ void CPU::RTS(){
 
 
 /* Branches */
-void CPU::branch(bit condition){
+void CPU::branch(bool condition){
     if(condition){
         // rel_addr is a signed (2's complement) 8-bit integer denoting the offset
         // from the instruction after the Branch operand
@@ -2068,65 +2022,64 @@ void CPU::branch(bit condition){
 }
 
 void CPU::BCC(){
-    branch(!carry_f);
+	branch(!status_flags.carry);
 }
 
 void CPU::BCS(){
-    branch(carry_f);
+	branch(status_flags.carry);
 }
 
 void CPU::BEQ(){
-    branch(zero_f);
-}
-
-void CPU::BMI(){
-    branch(negative_f);
+	branch(status_flags.zero);
 }
 
 void CPU::BNE(){
-    branch(!zero_f);
+	branch(!status_flags.zero);
+}
+
+void CPU::BMI(){
+	branch(status_flags.negative);
 }
 
 void CPU::BPL(){
-    branch(!negative_f);
+	branch(!status_flags.negative);
 }
 
 void CPU::BVC(){
-    branch(!overflow_f);
+	branch(!status_flags.overflow);
 }
 
 void CPU::BVS(){
-    branch(overflow_f);
+	branch(status_flags.overflow);
 }
-
 
 /* Status Flag Changes */
 void CPU::CLC(){
-    carry_f = 0;
+	status_flags.carry = 0;
 }
 
 void CPU::CLD(){
-    decimal_f = 0;
+	status_flags.decimal = 0;
 }
 
 void CPU::CLI(){
-    interrupt_disable_f = 0;
+	status_flags.interrupt_disable = 0;
 }
 
 void CPU::CLV(){
-    overflow_f = 0;
+	status_flags.overflow = 0;
 }
 
 void CPU::SEC(){
-    carry_f = 1;
+	status_flags.carry = 1;
 }
 
 void CPU::SED(){
-    decimal_f = 1;
+	status_flags.decimal = 1;
 }
 
 void CPU::SEI(){
-    interrupt_disable_f = 1;
+	status_flags.interrupt_disable = 1;
 }
 
 
@@ -2141,7 +2094,7 @@ void CPU::NOP(){
 }
 
 void CPU::RTI(){
-    set_status_reg(pop_stack() & (~0x10)); // ignore (clear) B flag when status popped from stack
+    status = (pop_stack() & (~0x10)) | 0x20;; // ignore (clear) B flag when status popped from stack, unused flag always 1
     uint8_t PCL = (pop_stack());
     uint8_t PCH = pop_stack();
     program_counter = ((uint16_t)PCH << 8) | PCL;
@@ -2192,9 +2145,8 @@ void CPU::ISC_ILL(){
 
 void CPU::ANC_ILL(){
     accumulator = accumulator & read_mem(fetch_address(IMM, AddrModeVec{ABSX, ABSY, INDY}));
-    zero_f      = (accumulator == 0);
-    negative_f  = (accumulator & 0b10000000);
-    carry_f     = (accumulator & 0b10000000);
+    set_negative_zero_flags(accumulator);
+    status_flags.carry     = (accumulator & 0x80) ? 1 : 0;
 }
 
 void CPU::ALR_ILL(){

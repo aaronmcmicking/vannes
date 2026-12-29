@@ -408,15 +408,12 @@ void PPU::cycle(){
                 break;
             }
             
-            
             switch(dot){
                 case 0:
                     // idle cycle
                     break;
 
                 case 1 ... 257:
-                    // fetch tile data
-                    
                     /*
                      * At the start of every scanline, the first two tiles are 
                      * already loaded/ready for rendering since the previous 
@@ -450,14 +447,6 @@ void PPU::cycle(){
                         nmi_delay_cycles = 0;
                     }
 
-                    if(dot == 2){
-                        // sprite 0 hit
-                    }
-
-                    if(dot >= 9 && (dot % 8) == 1){
-                        // reload shift registers every 8 cycles
-                    }
-
                     if(dot == 65){
                         // check for dot where sprite overflow will occur on the
                         // next scanline
@@ -489,16 +478,6 @@ void PPU::cycle(){
                     break;
 
                 case 258 ... 320:
-                    // fetch sprite tile data for next scanline
-
-                    /*
-                     * Need to do the same 4 accesses as scanlines 0-256 for each of the 8 sprites:
-                     *     - Garbage nametable byte
-                     *     - Garbage attribute byte
-                     *     - Pattern table tile low
-                     *     - Pattern table tile high ("+8 bytes from patter table tile low")
-                     *
-                     */
                     if(scanline == -1 && dot >= 280 && dot < 305){
                         transfer_scroll_y();
                     }
@@ -542,7 +521,6 @@ void PPU::cycle(){
 
         case 241 ... 260:
             // vertical blanking lines
-
             if(scanline == 241 && dot == 1){
                 // set vblank flag and attempt to raise NMI
                 ppu_status |= STATUS_VBLANK_MASK;
@@ -570,6 +548,7 @@ void PPU::cycle(){
     }
 
 }
+
 
 void PPU::update_background_shift_registers(){
     if((ppu_mask & MASK_RENDER_BACKGROUND_MASK) == 0){

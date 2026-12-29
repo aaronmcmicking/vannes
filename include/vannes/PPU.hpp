@@ -16,7 +16,6 @@ Modifications Copyright (c) 2026 Aaron McMicking
 
 #include <vannes/RAM.hpp>
 #include <vannes/cartridge.hpp>
-#include <vannes/common/typedefs.hpp>
 
 class PPU{
     public:
@@ -203,7 +202,7 @@ class PPU{
         uint16_t ppu_register_v; // 15 bits, current VRAM address. Note PPU address is 14 bits wide, so top bit unused through 0x2007 but used for scrolling/rendering
         uint16_t ppu_register_t; // 15 bits, temp VRAM address (also thought as address of top left onscreen tile)
         uint8_t ppu_register_x; // 3 bits, fine X scroll
-        bit ppu_register_w; // 1 bit, first or second write toggle
+        bool ppu_register_w; // 1 bit, first or second write toggle
                     
         uint64_t cycles_since_reset;
         int scanline;

@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include <vannes/RAM.hpp>
 #include <vannes/PPU.hpp>
-#include <vannes/common/typedefs.hpp>
 #include <string>
 
 
@@ -23,9 +22,6 @@ class CPU{
         void reset();
 
         void step();
-
-        uint8_t status_as_int(); // returns the packed status register
-        void    set_status_reg(uint8_t data); 
 
         uint8_t     read_mem(uint16_t addr);
         void        write_mem(uint16_t addr, uint8_t data);
@@ -54,14 +50,19 @@ class CPU{
          * driven to 1 and bit 4 is known as the "B flag" and is controlled by
          * CPU side effects (see https://www.nesdev.org/wiki/Status_flags#The_B_flag)
          */
-        bit carry_f;
-        bit zero_f;
-        bit interrupt_disable_f;
-        bit b_flag_f;
-        bit decimal_f;
-        bit overflow_f;
-        bit negative_f;
-
+        union{
+            uint8_t status;
+            struct{
+                uint8_t carry               : 1;
+                uint8_t zero                : 1;
+                uint8_t interrupt_disable   : 1;
+                uint8_t decimal             : 1;
+                uint8_t b_flag              : 1;
+                uint8_t _unused             : 1;
+                uint8_t overflow            : 1;
+                uint8_t negative            : 1;
+            }status_flags;
+        };
 
     private:
         // see https://www.masswerk.at/6502/6502_instruction_set.html#ADC
@@ -94,6 +95,8 @@ class CPU{
         uint16_t    read_nmi_vec();
         uint16_t    read_reset_vec();
         uint16_t    read_brk_vec();
+
+        void set_negative_zero_flags(uint8_t value);
 
     public:
         enum OPCODE : uint8_t{
@@ -466,7 +469,7 @@ class CPU{
         void RTS(); 	                        // Return from subroutine 	 - IMPLIED MODE ONLY
 
         /* Branches */
-        void branch(bit condition); // helper function for generic branch behaviour
+        void branch(bool condition); // helper function for generic branch behaviour
         void BCC(); 	// Branch if carry flag clear    - RELATIVE MODE ONLY
         void BCS(); 	// Branch if carry flag set      - RELATIVE MODE ONLY
         void BEQ(); 	// Branch if zero flag set 	     - RELATIVE MODE ONLY

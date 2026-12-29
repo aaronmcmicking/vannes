@@ -64,7 +64,8 @@ typedef struct CPU_STATE{
             accumulator = cpu.accumulator;
             index_X = cpu.index_X;
             index_Y = cpu.index_Y;
-            status = cpu.status_as_int();
+            //status = cpu.status_as_int();
+            status = cpu.status;
         }
             
 }CPU_STATE;
@@ -735,7 +736,8 @@ TEST_CASE("CPU PHA"){
     };
     load_program_and_power_up(cpu, program);
     cpu.step();
-    exp_state.status = cpu.status_as_int();
+    //exp_state.status = cpu.status_as_int();
+    exp_state.status = cpu.status;
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -796,7 +798,7 @@ TEST_CASE("CPU PHP"){
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     VNES_TEST_CPU_CREATE_CONSOLE
 
-    uint8_t p_value = 0b1100'1001;
+    uint8_t p_value = 0b1110'1001;
     CPU_STATE exp_state = CPU_STATE(cpu);
     exp_state.program_counter = 0x8001;
     exp_state.stack_pointer = cpu.stack_pointer-1;
@@ -809,7 +811,8 @@ TEST_CASE("CPU PHP"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.set_status_reg(p_value); 
+    //cpu.set_status_reg(p_value); 
+    cpu.status = p_value; 
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -838,9 +841,11 @@ TEST_CASE("CPU PLP"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.set_status_reg(p_value); 
+    //cpu.set_status_reg(p_value); 
+    cpu.status = p_value; 
     cpu.step();
-    cpu.set_status_reg(0x00);
+    //cpu.set_status_reg(0x00);
+    cpu.status = 0x20;
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -865,7 +870,8 @@ TEST_CASE("CPU SEC"){
     };
     load_program_and_power_up(cpu, program);
 
-    REQUIRE(cpu.carry_f == 0);
+    //REQUIRE(cpu.carry_f == 0);
+    REQUIRE(cpu.status_flags.carry == 0);
 
     cpu.step();
 
@@ -893,7 +899,8 @@ TEST_CASE("CPU SEI"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.interrupt_disable_f == 0);
+    //REQUIRE(cpu.interrupt_disable_f == 0);
+    REQUIRE(cpu.status_flags.interrupt_disable == 0);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -918,7 +925,7 @@ TEST_CASE("CPU SED"){
     };
     load_program_and_power_up(cpu, program);
 
-    REQUIRE(cpu.decimal_f == 0);
+    REQUIRE(cpu.status_flags.decimal == 0);
 
     cpu.step();
 
@@ -946,7 +953,7 @@ TEST_CASE("CPU CLI"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.interrupt_disable_f == 1);
+    REQUIRE(cpu.status_flags.interrupt_disable == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -973,7 +980,7 @@ TEST_CASE("CPU CLC"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.carry_f == 1);
+    REQUIRE(cpu.status_flags.carry == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -1000,7 +1007,7 @@ TEST_CASE("CPU CLD"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.decimal_f == 1);
+    REQUIRE(cpu.status_flags.decimal == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -1025,8 +1032,8 @@ TEST_CASE("CPU CLV"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.overflow_f = 1; // no direct Set Overflow instruction, so just force it
-    REQUIRE(cpu.overflow_f == 1);
+    cpu.status_flags.overflow = 1; // no direct Set Overflow instruction, so just force it
+    REQUIRE(cpu.status_flags.overflow == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -1270,8 +1277,8 @@ TEST_CASE("CPU TXS"){
     load_program_and_power_up(cpu, program);
     cpu.step();
     // clear flags set by LDX
-    cpu.negative_f = 0;
-    cpu.zero_f = 0;
+    cpu.status_flags.negative = 0;
+    cpu.status_flags.zero = 0;
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -1296,8 +1303,8 @@ TEST_CASE("CPU TXS"){
     load_program_and_power_up(cpu, program);
     cpu.step();
     // clear flags set by LDX
-    cpu.negative_f = 0;
-    cpu.zero_f = 0;
+    cpu.status_flags.negative = 0;
+    cpu.status_flags.zero = 0;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -2364,7 +2371,7 @@ TEST_CASE("CPU BCC"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.carry_f == 0);
+    REQUIRE(cpu.status_flags.carry == 0);
     cpu.step();
     cpu.step();
 
@@ -2461,7 +2468,7 @@ TEST_CASE("CPU BCS"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.carry_f == 0);
+    REQUIRE(cpu.status_flags.carry == 0);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2552,7 +2559,7 @@ TEST_CASE("CPU BEQ"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.zero_f == 0);
+    REQUIRE(cpu.status_flags.zero == 0);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2577,7 +2584,7 @@ TEST_CASE("CPU BEQ"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.zero_f == 1);
+    REQUIRE(cpu.status_flags.zero == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2602,7 +2609,7 @@ TEST_CASE("CPU BEQ"){
     load_program_and_power_up(cpu, program);
 
     cpu.step();
-    REQUIRE(cpu.zero_f == 1);
+    REQUIRE(cpu.status_flags.zero == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2629,8 +2636,8 @@ TEST_CASE("CPU BNE"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.zero_f = 1; // force
-    REQUIRE(cpu.zero_f == 1);
+    cpu.status_flags.zero = 1; // force
+    REQUIRE(cpu.status_flags.zero == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2652,8 +2659,8 @@ TEST_CASE("CPU BNE"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.zero_f = 0; // force
-    REQUIRE(cpu.zero_f == 0);
+    cpu.status_flags.zero = 0; // force
+    REQUIRE(cpu.status_flags.zero == 0);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2674,8 +2681,8 @@ TEST_CASE("CPU BNE"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.zero_f = 0; // force
-    REQUIRE(cpu.zero_f == 0);
+    cpu.status_flags.zero = 0; // force
+    REQUIRE(cpu.status_flags.zero == 0);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2702,8 +2709,8 @@ TEST_CASE("CPU BMI"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 0; // force
-    REQUIRE(cpu.negative_f == 0);
+    cpu.status_flags.negative = 0; // force
+    REQUIRE(cpu.status_flags.negative == 0);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2725,8 +2732,8 @@ TEST_CASE("CPU BMI"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 1; // force
-    REQUIRE(cpu.negative_f == 1);
+    cpu.status_flags.negative = 1; // force
+    REQUIRE(cpu.status_flags.negative == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2746,8 +2753,8 @@ TEST_CASE("CPU BMI"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 1; // force
-    REQUIRE(cpu.negative_f == 1);
+    cpu.status_flags.negative = 1; // force
+    REQUIRE(cpu.status_flags.negative == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2774,8 +2781,8 @@ TEST_CASE("CPU BPL"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 1; // force
-    REQUIRE(cpu.negative_f == 1);
+    cpu.status_flags.negative = 1; // force
+    REQUIRE(cpu.status_flags.negative == 1);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2797,8 +2804,8 @@ TEST_CASE("CPU BPL"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 0; // force
-    REQUIRE(cpu.negative_f == 0);
+    cpu.status_flags.negative = 0; // force
+    REQUIRE(cpu.status_flags.negative == 0);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2818,8 +2825,8 @@ TEST_CASE("CPU BPL"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.negative_f = 0; // force
-    REQUIRE(cpu.negative_f == 0);
+    cpu.status_flags.negative = 0; // force
+    REQUIRE(cpu.status_flags.negative == 0);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2846,8 +2853,8 @@ TEST_CASE("CPU BVS"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.overflow_f = 0; // force
-    REQUIRE(cpu.overflow_f == 0);
+    cpu.status_flags.overflow = 0; // force
+    REQUIRE(cpu.status_flags.overflow == 0);
     cpu.step();
 
     CPU_STATE state = CPU_STATE(cpu);
@@ -2870,8 +2877,8 @@ TEST_CASE("CPU BVS"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.overflow_f = 1; // force
-    REQUIRE(cpu.overflow_f == 1);
+    cpu.status_flags.overflow = 1; // force
+    REQUIRE(cpu.status_flags.overflow == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -2892,8 +2899,8 @@ TEST_CASE("CPU BVS"){
     };
     load_program_and_power_up(cpu, program);
 
-    cpu.overflow_f = 1; // force
-    REQUIRE(cpu.overflow_f == 1);
+    cpu.status_flags.overflow = 1; // force
+    REQUIRE(cpu.status_flags.overflow == 1);
     cpu.step();
 
     state = CPU_STATE(cpu);
@@ -3219,7 +3226,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
@@ -3251,7 +3258,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3283,7 +3290,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3315,7 +3322,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3350,7 +3357,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3391,7 +3398,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3431,7 +3438,7 @@ TEST_CASE("CPU ADC"){
     };
     load_program_and_power_up(cpu, program);
     cpu.step();
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -3473,7 +3480,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3517,7 +3524,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3565,7 +3572,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3613,7 +3620,7 @@ TEST_CASE("CPU ADC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3652,7 +3659,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
@@ -3684,7 +3691,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3716,7 +3723,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3748,7 +3755,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3783,7 +3790,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -3823,7 +3830,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3863,7 +3870,7 @@ TEST_CASE("CPU SBC"){
     };
     load_program_and_power_up(cpu, program);
     cpu.step();
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -3905,7 +3912,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3949,7 +3956,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -3997,7 +4004,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -4045,7 +4052,7 @@ TEST_CASE("CPU SBC"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     cpu.step();
@@ -5815,7 +5822,7 @@ TEST_CASE("CPU ROL"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
@@ -5843,7 +5850,7 @@ TEST_CASE("CPU ROL"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -5875,7 +5882,7 @@ TEST_CASE("CPU ROL"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -5906,7 +5913,7 @@ TEST_CASE("CPU ROL"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -5941,7 +5948,7 @@ TEST_CASE("CPU ROL"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -5974,7 +5981,7 @@ TEST_CASE("CPU ROR"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
@@ -6002,7 +6009,7 @@ TEST_CASE("CPU ROR"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6034,7 +6041,7 @@ TEST_CASE("CPU ROR"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -6065,7 +6072,7 @@ TEST_CASE("CPU ROR"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6100,7 +6107,7 @@ TEST_CASE("CPU ROR"){
     }
     };
     load_program_and_power_up(cpu, program);
-    cpu.carry_f = carry;
+    cpu.status_flags.carry = carry;
     cpu.step();
     cpu.step();
     state = CPU_STATE(cpu);
@@ -6207,7 +6214,7 @@ TEST_CASE("CPU BRK"){
     };
     load_program_and_power_up(cpu, program); 
     exp_state.stack_pointer = cpu.stack_pointer - 3;
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6245,7 +6252,7 @@ TEST_CASE("CPU NMI"){
     };
     load_program_and_power_up(cpu, program); 
     exp_state.stack_pointer = cpu.stack_pointer - 3;
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     //cpu.step();
     cpu.raise_interrupt(false, false);
     CPU_STATE state = CPU_STATE(cpu);
@@ -6296,7 +6303,7 @@ TEST_CASE("CPU JMP"){
     }
     };
     load_program_and_power_up(cpu, program); 
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6334,7 +6341,7 @@ TEST_CASE("CPU JMP"){
     }
     };
     load_program_and_power_up(cpu, program); 
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6360,7 +6367,7 @@ TEST_CASE("CPU JMP"){
     }
     };
     load_program_and_power_up(cpu, program); 
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6399,7 +6406,7 @@ TEST_CASE("CPU JSR"){
     };
     load_program_and_power_up(cpu, program); 
     exp_state.stack_pointer = cpu.stack_pointer-2;
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
     CHECK(state == exp_state);
@@ -6438,7 +6445,7 @@ TEST_CASE("CPU RTS"){
         {jmp_addr, CPU::OPCODE::RTS_IMPL},
     }
     }; load_program_and_power_up(cpu, program); 
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
@@ -6478,7 +6485,7 @@ TEST_CASE("CPU RTI"){
     }
     };
     load_program_and_power_up(cpu, program); 
-    cpu.set_status_reg(init_status);
+    cpu.status = init_status;
     cpu.step();
     cpu.step();
     CPU_STATE state = CPU_STATE(cpu);
