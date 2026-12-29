@@ -22,6 +22,12 @@ void RAM::write(uint16_t addr, uint8_t data){
     //if(addr <= 0x2000 && addr % 0x0800 == 0x0180) { printf("RAM.write(): addr 0x%x mirrors or is 0x0180, data is 0x%x\n", addr, data); }
     switch(addr){
         case 0x0000 ... 0x1FFF: // 2kb program RAM, 4 mirrored sections (each 0x0800 addrs)
+            if(0x0100 <= (addr%0x800) && (addr%0x0800) <= 0x1FF){
+                LOG(DEBUG, "Stack write to addr 0x%04x with data 0x%02x (mirrored addr from 0x%04x)", addr%0x0800, data, addr);
+            }
+            if((addr%0x800) == 0xFF || (addr%0x0800) == 0xFE){
+                LOG(DEBUG, "Write to addr 0x%04x with data 0x%02x (mirrored addr from 0x%04x)", addr%0x0800, data, addr);
+            }
             ram[(addr % 0x0800)] = data;
             break;
         case 0x2000 ... 0x3FFF: // PPU registers

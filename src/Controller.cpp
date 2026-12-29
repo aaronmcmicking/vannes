@@ -51,7 +51,7 @@ void Controller::write(uint16_t addr, uint8_t data){
             break;
         case 0x4017:
             // no effect
-            LOG(WARN, "Write to JOY2 shift register (0x4017) has no effect (controller 2 not implemented)");
+            LOG(DEBUG, "Write to JOY2 shift register (0x4017) has no effect (controller 2 not implemented)");
             break;
         default:
             LOG(ERROR, "Bad write as controller cannot handle address 0x%x\n", addr);
@@ -73,7 +73,7 @@ uint8_t Controller::read(uint16_t addr){
             break;
         case 0x4017:
             // no effect
-            LOG(WARN, "Read from JOY2 shift register (0x4017) has no effect (controller 2 not implemented)");
+            LOG(DEBUG, "Read from JOY2 shift register (0x4017) has no effect (controller 2 not implemented)");
             break;
         default:
             LOG(ERROR, "Bad read as controller cannot handle address 0x%x\n", addr);

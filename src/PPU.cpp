@@ -51,6 +51,7 @@ uint8_t PPU::register_read(uint16_t addr){
 
             ppu_register_w = 0; // reading PPU_STATUS resets the w register
             ppu_status &= ~STATUS_VBLANK_MASK; // reading PPU_STATUS returns and then resets the value of the vblank flag
+            nmi_delay_cycles = 0;
 			break;
         case PPU_OAM_ADDR:	// W 	OAM Address
             VNES_LOG::LOG(VNES_LOG::WARN, "Attempted to read from write-only register at address 0x%x -> 0x%x", addr, mod_addr);
@@ -136,10 +137,20 @@ void PPU::register_write(uint16_t addr, uint8_t data){
     // TODO: check for read-only registers
     switch(mod_addr){
         case PPU_CTRL:	// W 	PPU Control 1
+            if(!(ppu_ctrl & CTRL_NMI_ENABLE_MASK) // if(rising edge of NMI should be enabled) 
+                && (data & CTRL_NMI_ENABLE_MASK)
+                && (ppu_status & STATUS_VBLANK_MASK)){
+
+                nmi_delay_cycles = 2;
+            }else if(!(data & CTRL_NMI_ENABLE_MASK)){
+                nmi_delay_cycles = 0;
+            }
+            
             ppu_ctrl = data;
 
             ppu_register_t &= 0xF3FF;
             ppu_register_t |= static_cast<uint16_t>(data & 0x03) << 10;
+
 			break;
         case PPU_MASK:	// W 	PPU Control 2
             ppu_mask = data;
@@ -230,7 +241,8 @@ void PPU::register_write(uint16_t addr, uint8_t data){
                 register_write(PPU_OAM_DATA, ram.read(current_addr));
             }
 
-            VNES_LOG::LOG(VNES_LOG::WARN, "PPU OAM DMA should add 514 cycles to the CPU");
+            // TODO: DMA should add 514 cycles to the CPU
+            VNES_LOG::LOG(VNES_LOG::DEBUG, "PPU OAM DMA should add 514 cycles to the CPU");
             
 			break;
         default:
@@ -323,10 +335,16 @@ void PPU::vram_write(uint16_t addr, uint8_t data){
     }
 }
 
-bool PPU::check_nmi(){
+bool PPU::check_nmi_conditions(){
     return (ppu_ctrl & CTRL_NMI_ENABLE_MASK) && (ppu_status & STATUS_VBLANK_MASK);
     //return (register_read(PPU_regs::PPU_CTRL) & CTRL_NMI_ENABLE_MASK) && 
     //        (register_read(PPU_regs::PPU_STATUS) & STATUS_VBLANK_MASK);
+}
+
+bool PPU::poll_nmi(){
+    bool pending = nmi_pending;
+    nmi_pending = false;
+    return pending;
 }
 
 void PPU::power_up(){
@@ -368,6 +386,8 @@ void PPU::reset(){
 
     frame_done = false;
     odd_frame = false;
+    nmi_pending = false;
+    nmi_delay_cycles = 0;
 
     ppu_register_v = 0;
     ppu_register_t = 0;
@@ -406,6 +426,13 @@ void PPU::cycle(){
     // see https://www.nesdev.org/wiki/PPU_rendering
     //std::cout << "cycle" << std::endl;
 
+    if(nmi_delay_cycles != 0){
+        nmi_delay_cycles--;
+        if(!nmi_delay_cycles && check_nmi_conditions()){
+            nmi_pending = true;
+        }
+    }
+
     int dot_modulo = 0; // declare before entering switch
     switch(scanline){
 
@@ -418,6 +445,7 @@ void PPU::cycle(){
                 
                 //uint8_t status = register_read(PPU_regs::PPU_STATUS);
                 ppu_status &= ~(STATUS_VBLANK_MASK | STATUS_SPRITE_OVERFLOW_MASK | STATUS_SPRITE0_HIT_MASK);
+                nmi_delay_cycles = 0;
                 //register_write(PPU_regs::PPU_STATUS, status);
             }
             
@@ -569,9 +597,10 @@ void PPU::cycle(){
                     break;
             }
 
-            if(scanline == 100 && dot == 100){
-                std::cout << "check for render pixel" << std::endl;
-            }
+            // 100,100 just chosen to only print once per frame
+            //if(scanline == 100 && dot == 100){
+            //    std::cout << "check for render pixel" << std::endl;
+            //}
             if(scanline >= 0 && dot >= 1 && dot <= SCREEN_WIDTH_PIXELS){
                 render_pixel();
             }
@@ -595,6 +624,7 @@ void PPU::cycle(){
                 // set vblank flag and attempt to raise NMI
                 //uint8_t status = register_read(PPU_regs::PPU_STATUS);
                 ppu_status |= STATUS_VBLANK_MASK;
+                nmi_delay_cycles = 2;
                 //register_write(PPU_regs::PPU_STATUS, status);
                 // do we need to raise nmi right here or does someone else get it?
                 //  CPU::step() checks check_nmi()
@@ -1005,10 +1035,11 @@ void PPU::render_pixel(){
 
     uint8_t rendered_pixel = vram_read(palette_addr);
 
-    if(scanline == 100 && dot == 100){
-        std::cout << "palette_addr was " << static_cast<int>(palette_addr & 0x00FF) << std::endl;
-        std::cout << "rendered buffer[" << static_cast<int>(pixel_index) << "] = " << static_cast<int>(rendered_pixel) << std::endl;
-    }
+    // 100,100 just chosen to only print once per frame
+    //if(scanline == 100 && dot == 100){
+    //    std::cout << "palette_addr was " << static_cast<int>(palette_addr & 0x00FF) << std::endl;
+    //    std::cout << "rendered buffer[" << static_cast<int>(pixel_index) << "] = " << static_cast<int>(rendered_pixel) << std::endl;
+    //}
 
     buffer[pixel_index] = rendered_pixel;
 }

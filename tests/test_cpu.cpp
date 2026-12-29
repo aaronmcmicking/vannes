@@ -6216,9 +6216,46 @@ TEST_CASE("CPU BRK"){
 
 TEST_CASE("CPU NMI"){
     // Non-Maskable Interrupt
+    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_TEST_CPU_CREATE_CONSOLE
 
-    printf("CPU NMI: Add test for generating NMI's correctly\n");
-    CHECK(1);
+    // BRK_IMPL
+    CPU_STATE exp_state = CPU_STATE(cpu);
+    uint8_t nmi_addr_low = 0x56;
+    uint8_t nmi_addr_high = 0xA0;
+    uint16_t nmi_addr = (static_cast<uint16_t>(nmi_addr_high) << 8) | nmi_addr_low;
+
+    uint8_t init_status = 0b1010'1001;
+    uint8_t exp_status = init_status | 0x04; // I flag
+    uint8_t exp_stack_status = init_status & (~0x10); // B flag
+    
+    exp_state.program_counter = nmi_addr;
+    exp_state.status = exp_status;
+    program_t program {{
+        {RAM::VEC_ADDR::RESET_VEC, 0x00},
+        {RAM::VEC_ADDR::RESET_VEC+1, 0x80},
+
+        {RAM::VEC_ADDR::NMI_VEC, nmi_addr_low},
+        {RAM::VEC_ADDR::NMI_VEC+1, nmi_addr_high},
+
+    }
+    };
+    load_program_and_power_up(cpu, program); 
+    exp_state.stack_pointer = cpu.stack_pointer - 3;
+    cpu.set_status_reg(init_status);
+    //cpu.step();
+    cpu.raise_interrupt(false, false);
+    CPU_STATE state = CPU_STATE(cpu);
+    CHECK(state == exp_state);
+    CHECK(cpu.read_mem(cpu.stack_pointer+1) == exp_stack_status);
+
+    // check that original address is still on stack:
+    //  the NMI hijacked execution, so the opcode at PC was not executed
+    //  Once RTI runs, the PC should point back at that opcode so it can finally
+    //  run
+    CHECK(cpu.read_mem(cpu.stack_pointer+2) == 0x00);
+    CHECK(cpu.read_mem(cpu.stack_pointer+3) == 0x80);
+    //PRINT_STATES();
 }
 
 
@@ -6329,7 +6366,7 @@ TEST_CASE("CPU JMP"){
 
 TEST_CASE("CPU JSR"){
     // Jump to Subroutine
-    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     VNES_TEST_CPU_CREATE_CONSOLE
 
     // JSR_ABS
@@ -6370,7 +6407,7 @@ TEST_CASE("CPU JSR"){
 
 TEST_CASE("CPU RTS"){
     // Return Subroutine
-    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     VNES_TEST_CPU_CREATE_CONSOLE
 
     // JSR_ABS

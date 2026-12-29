@@ -6,6 +6,7 @@ build/
 **/*.log
 **/*.dump
 deprecated/
+tests/notes/
 
 roms/*
 **/*.nes

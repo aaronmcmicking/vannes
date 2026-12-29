@@ -56,11 +56,11 @@ int main(){
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
     const int TARGET_FPS = 60;
 
-    VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
+    VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
     //VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
 
-    //std::string rom_filename {"roms/Super Mario Bros. (Japan, USA).nes"};
-    std::string rom_filename {"../roms/nestest.nes"};
+    std::string rom_filename {"../roms/Super Mario Bros. (Japan, USA).nes"};
+    //std::string rom_filename {"../roms/nestest.nes"};
 
     Controller controller = Controller(KEYBOARD);
     Cartridge cart = Cartridge(rom_filename);
@@ -68,7 +68,7 @@ int main(){
     PPU ppu = PPU(cart, ram);
     CPU cpu = CPU(ram, ppu);
 
-    cpu.program_counter = 0xC000;
+    //cpu.program_counter = 0xC000;
 
     SetTraceLogLevel(LOG_ERROR);
     InitWindow(WIN_DEFAULT_WIDTH, WIN_DEFAULT_HEIGHT, "vannes");
@@ -116,14 +116,14 @@ int main(){
         std::vector<uint32_t> rl_pixels {};
         rl_pixels.resize(NES_WIDTH*NES_HEIGHT);
 
-        if(frame_count % 50 == 0){
-            for(int r = 0; r < NES_HEIGHT; r++){
-                for(int c = 0; c < NES_WIDTH; c++){
-                    std::cout << static_cast<int>(frame.data()[r*NES_WIDTH + c]) << ",";
-                }
-                std::cout << std::endl;
-            }
-        }
+        //if(frame_count % 50 == 0){
+        //    for(int r = 0; r < NES_HEIGHT; r++){
+        //        for(int c = 0; c < NES_WIDTH; c++){
+        //            std::cout << static_cast<int>(frame.data()[r*NES_WIDTH + c]) << ",";
+        //        }
+        //        std::cout << std::endl;
+        //    }
+        //}
          
         for (std::size_t index = 0; index < frame.size(); ++index) {
             const auto& color = palette[frame[index] & 0x3FU];

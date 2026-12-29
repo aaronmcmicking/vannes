@@ -16,10 +16,13 @@ void CPU::step(){
 
     //printf("cpu step\n");
 
-    auto program_counter_before = program_counter;
+    //auto program_counter_before = program_counter;
+    //if(program_counter_before == 0x90E6 || program_counter_before == 0x802b){
+    //    set_log_level(DEBUG);
+    //}
 
     uint8_t opcode = fetch_instruction();
-    LOG(DEBUG, "Fetched opcode 0x%x from address 0x%x", opcode, program_counter);
+    LOG(DEBUG, "Fetched opcode 0x%02x from address 0x%04x", opcode, program_counter);
     uint64_t cycles_before = frame_cycles;
     execute_instruction(opcode);
     int cycles_done = frame_cycles - cycles_before; 
@@ -29,7 +32,8 @@ void CPU::step(){
 
     ppu.do_cycles(cycles_done*3);
 
-    if(ppu.check_nmi()){ // start of vblank
+    //if(ppu.check_nmi()){ // start of vblank
+    if(ppu.poll_nmi()){ // start of vblank
         raise_interrupt(false, false);
     }
 
@@ -41,7 +45,7 @@ void CPU::step(){
     ss << (OPCODE)opcode;
     //VNES_LOG::LOG(VNES_LOG::DEBUG, "Executing instruction %s", ss.str().c_str());
     //LOG(INFO, "%x  %s  A:%x X:%x Y:%x P:%x SP:%x\n", program_counter, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
-    printf("%x  %s  A:%2x X:%2x Y:%2x P:%2x SP:%2x\n", program_counter_before, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
+    //printf("%04x  %-8s  A:%02x X:%02x Y:%02x P:%02x SP:%02x\n", program_counter_before, ss.str().c_str(), accumulator, index_X, index_Y, status_as_int(), stack_pointer);
 
     //uint32_t addr = 0x0180;
     //while(addr <= 0x2000){
@@ -50,12 +54,16 @@ void CPU::step(){
     //    addr += 0x0800;
     //}
     
-    if(program_counter == 0xc6be && program_counter_before == 0xc6bd){
-    //if(program_counter == 0xCED1){
-        std::cout  << "found" << std::endl;
-        int d;
-        std::cin >> d;
-    }
+    //if(program_counter == 0xc6be && program_counter_before == 0xc6bd){
+    ////if(program_counter == 0xCED1){
+    //    std::cout  << "found" << std::endl;
+    //    int d;
+    //    std::cin >> d;
+    //}
+
+    //set_log_level(WARN);
+    //if(program_counter_before == 0x90E6){
+    //}
 }
 
 inline uint8_t CPU::fetch_instruction(){
@@ -105,11 +113,13 @@ inline void CPU::write_mem(uint16_t addr, uint8_t data){
 }
 
 inline void CPU::push_stack(uint8_t data){
-    write_mem(stack_pointer--, data);
+    //write_mem(stack_pointer--, data);
+    write_mem(0x0100 | static_cast<uint16_t>(stack_pointer--), data);
 }
 
 inline uint8_t CPU::pop_stack(){
-    return read_mem(++stack_pointer);
+    //return read_mem(++stack_pointer);
+    return read_mem(0x0100 | static_cast<uint16_t>(++stack_pointer));
 }
 
 void CPU::write_nmi_vec(uint16_t data){
@@ -220,6 +230,9 @@ void CPU::raise_interrupt(bool maskable, bool from_instruction = false){
         program_counter--; // step() will increment when this returns
     }else{
         program_counter = read_nmi_vec();
+        // do not need to decrement program_counter since NMIs occur AFTER
+        // PC has already been incremented in step(), so the next step() call
+        // will execute the first instruction of the the NMI before incrementing
     }
     frame_cycles++;
     interrupt_disable_f = 1;
@@ -321,13 +334,13 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             zpg_ptr = read_mem(++program_counter);
             zpg_ptr += index_X;
             addr = read_mem(zpg_ptr);
-            addr |= (read_mem(++zpg_ptr) << 8);
+            addr |= (read_mem((zpg_ptr+1) & 0x00FF) << 8);
 			break;
 		case INDY:
             {
             zpg_ptr = read_mem(++program_counter);
             uint8_t low = read_mem(zpg_ptr);
-            uint8_t high = read_mem(zpg_ptr+1);
+            uint8_t high = read_mem((zpg_ptr+1) & 0x00FF);
             addr = (static_cast<uint16_t>(high) << 8) | low;
             addr += index_Y;
             }
@@ -342,18 +355,20 @@ uint16_t CPU::fetch_address(enum ADDRESSING_MODE mode, const AddrModeVec& page_c
             addr |= read_mem(++program_counter);
             addr += index_X;
             // mod 256 needed?
+            addr &= 0x00FF;
 			break;
 		case ZPGY:
             addr |= read_mem(++program_counter);
             addr += index_Y;
             // mod 256 needed?
+            addr &= 0x00FF;
 			break;
         default:
             LOG(FATAL, "Tried to fetch address with bad addressing mode! Bad mode was %c", mode);
             VNES_ASSERT(0 && "Unreachable");
             break;
     }
-    if(addr % 0x0800 == 0x0180) { printf("Addr 0x%x mirrors or is 0x0180\n", addr); }
+    //if(addr % 0x0800 == 0x0180) { printf("Addr 0x%x mirrors or is 0x0180\n", addr); }
     return addr;
 }
 
@@ -2182,7 +2197,7 @@ void CPU::SEI(){
 
 /* System Functions */
 void CPU::BRK(){
-    VNES_LOG::LOG(VNES_LOG::WARN, "Should BRK() handled the byte after the BRK opcode (byte is 'reason for interrupt/brk')? Investigate this!");
+    //VNES_LOG::LOG(VNES_LOG::WARN, "Should BRK() handled the byte after the BRK opcode (byte is 'reason for interrupt/brk')? Investigate this!");
     program_counter += 2;
     raise_interrupt(true, true); // raise as maskable, set B flag
 }

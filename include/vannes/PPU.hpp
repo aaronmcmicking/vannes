@@ -28,7 +28,7 @@ class PPU{
         void register_write(uint16_t addr, uint8_t data);
         uint8_t register_read(uint16_t addr);
 
-        bool check_nmi();
+        bool poll_nmi();
 
         bool frame_done;
 
@@ -58,6 +58,8 @@ class PPU{
         
         void cycle();
 
+        bool check_nmi_conditions();
+
         uint8_t vram_read(uint16_t addr);
         void vram_write(uint16_t addr, uint8_t data);
         
@@ -77,6 +79,8 @@ class PPU{
         void fetch_sprite_patterns(int16_t target_scanline);
         int16_t calculate_sprite_overflow_cycle(int16_t target_scanline);
         void render_pixel();
+
+
 
 
         /* OAM
@@ -211,6 +215,8 @@ class PPU{
         int dot;
 
         bool odd_frame;
+        bool nmi_pending = false;
+        uint8_t nmi_delay_cycles = 0;
 
         int sprite_overflow_dot;
         bool sprite_zero_possible;

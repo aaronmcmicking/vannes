@@ -15,7 +15,8 @@ class CPU{
     public:
         CPU(RAM& _ram, PPU& ppu_);
         void step();
-        const bool MASKABLE_IRQ = false; // interrupts are not actually maskable, since implementing masking is hard and im dumb
+        //const bool MASKABLE_IRQ = false; // interrupts are not actually maskable, since implementing masking is hard and im dumb
+        const bool MASKABLE_IRQ = true; // interrupts are not actually maskable, since implementing masking is hard and im dumb
         void reset();
 
         // for power-up sequence details
@@ -93,13 +94,13 @@ class CPU{
         void        write_brk_vec(uint16_t data);
         void        write_nmi_vec(uint16_t data);
         void        write_reset_vec(uint16_t data);
+        void        raise_interrupt(bool maskable, bool from_instruction);
     private:
         uint16_t    read_nmi_vec();
         uint16_t    read_reset_vec();
         uint16_t    read_brk_vec();
 
-        void raise_interrupt(bool maskable, bool from_instruction);
-        void return_from_interrupt();
+        //void return_from_interrupt();
 
 
     public:
