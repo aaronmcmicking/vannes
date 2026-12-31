@@ -2,7 +2,8 @@
 
 // see https://9bitworkshop.com/blog/platforms/nintendo-nes.md.html
 
-#include <stdint.h>
+#include <cstdint>
+#include <array>
 #include <vannes/cartridge.hpp>
 #include <vannes/Controller.hpp>
 //#include "../../core/include/PPU.hpp"
@@ -11,6 +12,9 @@ class RAM{
     public:
         //RAM(Cartridge& _cart, Controller& _controller, PPU& _ppu);
         RAM(Cartridge& _cart, Controller& _controller);
+
+        Cartridge& cart;
+        Controller& controller;
 
         uint8_t read(uint16_t addr);
         void    write(uint16_t addr, uint8_t data);
@@ -27,8 +31,6 @@ class RAM{
         };
 
     private:
-        Cartridge& cart;
-        Controller& controller;
         //PPU& ppu;
 
         /*
@@ -48,5 +50,6 @@ class RAM{
          * 0xFFFC - 0xFFFD: Reset Vector
          * 0xFFFE - 0xFFFF: BRK Vector
          */
-        uint8_t ram[0x4020];
+        //uint8_t ram[0x4020];
+        std::array<uint8_t, 0x4020> ram;
 };

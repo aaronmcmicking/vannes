@@ -44,6 +44,14 @@ void CPU::step(){
 
 }
 
+void CPU::run_frame(){
+    while(!ppu.frame_done){
+        ram.controller.get_input();
+        step();
+    }
+    ppu.frame_done = false;
+}
+
 inline uint8_t CPU::fetch_instruction(){
     return read_mem(program_counter);
 }

@@ -14,14 +14,15 @@ Modifications Copyright (c) 2026 Aaron McMicking
 
 #include <iostream>
 
-#include <vannes/common/log.hpp>
-#include <vannes/common/nes_assert.hpp>
-#include <vannes/Controller.hpp>
-#include <vannes/cartridge.hpp>
-#include <vannes/RAM.hpp>
-#include <vannes/CPU.hpp>
-#include <vannes/APU.hpp>
-#include <vannes/PPU.hpp>
+//#include <vannes/common/log.hpp>
+//#include <vannes/common/nes_assert.hpp>
+//#include <vannes/Controller.hpp>
+//#include <vannes/cartridge.hpp>
+//#include <vannes/RAM.hpp>
+//#include <vannes/CPU.hpp>
+//#include <vannes/APU.hpp>
+//#include <vannes/PPU.hpp>
+#include <vannes/vannes.hpp>
 
 #include <chrono>
 #include <ostream>
@@ -56,19 +57,20 @@ int main(){
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
     const int TARGET_FPS = 60;
 
-    //VNES_LOG::set_log_level(VNES_LOG::Severity::DEBUG);
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
 
     std::string rom_filename {"../roms/Super Mario Bros. (Japan, USA).nes"};
     //std::string rom_filename {"../roms/nestest.nes"};
 
+    /*
     Controller controller = Controller(KEYBOARD);
     Cartridge cart = Cartridge(rom_filename);
     RAM ram = RAM(cart, controller);
     PPU ppu = PPU(cart, ram);
     CPU cpu = CPU(ram, ppu);
+    */
 
-    //cpu.program_counter = 0xC000;
+    Vannes vannes {rom_filename};
 
     SetTraceLogLevel(LOG_ERROR);
     InitWindow(WIN_DEFAULT_WIDTH, WIN_DEFAULT_HEIGHT, "vannes");
@@ -85,47 +87,29 @@ int main(){
     std::cout << NES_WIDTH*NES_HEIGHT*3 << std::endl;
     std::cout << text.height*text.width << std::endl;
 
-    //cassert(NES_WIDTH*NES_HEIGHT * 3 == text.height*text.width);
-
-    //std::array<uint8_t, NES_WIDTH*NES_HEIGHT> frame_buffer {};
-
     int frame_count = 0;
     while(!WindowShouldClose()){
 
         std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-        while(!ppu.frame_done){
-            controller.get_input();
-            cpu.step();
-        }
-        ppu.frame_done = false;
+        //cpu.run_frame();
+        //while(!ppu.frame_done){
+        //    controller.get_input();
+        //    cpu.step();
+        //}
+        //ppu.frame_done = false;
+        vannes.run_frame();
         frame_count++;
 
 
         BeginDrawing();
 
-        //printf("Drawing frame %d\n", frame_count++);
-
-        std::array<uint8_t, NES_WIDTH*NES_HEIGHT>& frame = ppu.buffer;
+        //std::array<uint8_t, NES_WIDTH*NES_HEIGHT>& frame = ppu.buffer;
+        std::array<uint8_t, NES_WIDTH*NES_HEIGHT>& frame = vannes.ppu_buffer();
         float texture_scale = std::min((float)GetScreenWidth() / NES_WIDTH, (float)GetScreenHeight() / NES_HEIGHT);
         Vector2 texture_pos = {(GetScreenWidth() - NES_WIDTH*texture_scale) / 2, 0};
 
-        //UpdateTexture(text, frame_buffer.data());
-        //for(int i = 0; i < frame_buffer.size(); i++){
-        //    frame_buffer.data()[i];
-        //}
-        
-        //std::vector<uint32_t> rl_pixels {};
         std::vector<Color> rl_pixels(NES_WIDTH * NES_HEIGHT);
         rl_pixels.resize(NES_WIDTH*NES_HEIGHT);
-
-        //if(frame_count % 50 == 0){
-        //    for(int r = 0; r < NES_HEIGHT; r++){
-        //        for(int c = 0; c < NES_WIDTH; c++){
-        //            std::cout << static_cast<int>(frame.data()[r*NES_WIDTH + c]) << ",";
-        //        }
-        //        std::cout << std::endl;
-        //    }
-        //}
          
         for (std::size_t index = 0; index < frame.size(); ++index) {
             const auto& color = palette[frame[index] & 0x3FU];
@@ -138,13 +122,7 @@ int main(){
             };
         }
 
-        //std::array<uint32_t, pixels.size()> 
-        //assert(rl_pixels.size() == pixels.size());
-
-
-        //printf("Updating texture\n");
         UpdateTexture(text, rl_pixels.data());
-        //printf("Updated texture\n");
         DrawTextureEx(text, texture_pos, 0, texture_scale, WHITE);
 
         EndDrawing();
@@ -159,12 +137,7 @@ int main(){
         }
         std::cout << "(" << frame_count << ") " << milli << "ms" << std::endl;
 
-        //if(frame_count == 20) break;
-
     }
-
-    //int d;
-    //std::cin >> d;
 
     CloseWindow();
 }

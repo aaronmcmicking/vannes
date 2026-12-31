@@ -14,7 +14,8 @@ RAM::RAM(Cartridge& _cart, Controller& _controller): cart {_cart}, controller {_
     //for(int i = 0; i < INTERNAL_MEM_ITEMS; i++){
     //    ram[i] = 0;
     //}
-    std::fill(std::begin(ram), std::end(ram), 0);
+    //std::fill(std::begin(ram), std::end(ram), 0);
+    ram.fill(0);
 }
 
 void RAM::write(uint16_t addr, uint8_t data){

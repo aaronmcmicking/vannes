@@ -47,8 +47,27 @@ file(GLOB all_src
 ###############
 # vannes
 ###############
+
+# fetch arg parser lyra.h
+include(FetchContent)
+
+FetchContent_Declare(
+    lyra
+    URL https://raw.githubusercontent.com/bfgroup/Lyra/refs/tags/1.8.0/data/single_include/lyra/lyra.hpp
+    URL_HASH SHA256=be6976bf74431a6e561dc4b4d4d5339570b7dd2bfe31554c3a5e134282dbf2d4
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+
+FetchContent_MakeAvailable(lyra)
+
+add_library(lyra INTERFACE)
+target_include_directories(lyra INTERFACE
+    ${lyra_SOURCE_DIR}
+)
+
+# main program
 add_executable(vannes 
-    vannes.cpp
+    main.cpp
     ${all_src}
 )
 
@@ -62,6 +81,7 @@ set_property(TARGET vannes PROPERTY CXX_STANDARD 20)
 target_link_libraries(vannes 
     PRIVATE
         project_options
+        lyra
 
         -lraylib
         -lGL
