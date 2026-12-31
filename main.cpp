@@ -13,16 +13,14 @@ Modifications Copyright (c) 2026 Aaron McMicking
 */
 
 #include <iostream>
+#include <chrono>
+#include <ostream>
 
 #include <vannes/vannes.hpp>
 
 #include <lyra.hpp>
-
-#include <chrono>
-#include <ostream>
-#include <algorithm>
-
 #include <raylib.h>
+#include <SDL3/SDL.h>
 
 constexpr std::array<std::array<std::uint8_t, 3>, 64> palette{{
     {{84, 84, 84}}, {{0, 30, 116}}, {{8, 16, 144}}, {{48, 0, 136}},
@@ -43,6 +41,9 @@ constexpr std::array<std::array<std::uint8_t, 3>, 64> palette{{
     {{160, 214, 228}}, {{160, 162, 160}}, {{0, 0, 0}}, {{0, 0, 0}},
 }};
 
+float clamp(float min, float max, float value){ 
+    return min < value ? (value < max ? value : max) : min; 
+}
 
 int main(int argc, char** argv){
 
@@ -64,55 +65,114 @@ int main(int argc, char** argv){
         exit(1);
     }
 
-
+    const float NES_FRAMERATE = 60.0988f;
 
     const int NES_WIDTH = 256;
     const int NES_HEIGHT = 240;
     const int WIN_DEFAULT_WIDTH = NES_WIDTH*3;
     const int WIN_DEFAULT_HEIGHT = NES_HEIGHT*3;
-    const int TARGET_FPS = 120;
 
+    // SDL Initialization
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+        throw std::runtime_error(SDL_GetError());
+    }
+    using Window = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
+    using Renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>;
+    using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+    Window window(SDL_CreateWindow("Vannes", WIN_DEFAULT_WIDTH, WIN_DEFAULT_HEIGHT, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+    if (!window) {
+        throw std::runtime_error(SDL_GetError());
+    }
+    Renderer renderer(SDL_CreateRenderer(window.get(), nullptr),
+            SDL_DestroyRenderer);
+    if (!renderer) {
+        throw std::runtime_error(SDL_GetError());
+    }
+    Texture texture(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGB24,
+                SDL_TEXTUREACCESS_STREAMING,
+                static_cast<int>(NES_WIDTH),
+                static_cast<int>(NES_HEIGHT)),
+            SDL_DestroyTexture);
+    if (!texture) {
+        throw std::runtime_error(SDL_GetError());
+    }
+    SDL_SetTextureScaleMode(texture.get(), SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderLogicalPresentation(renderer.get(), static_cast<int>(NES_WIDTH), static_cast<int>(NES_HEIGHT), SDL_LOGICAL_PRESENTATION_LETTERBOX);
+
+
+
+    // Vannes Initialization
     VNES_LOG::set_log_level(VNES_LOG::Severity::WARN);
-
     Vannes vannes {rom_filename};
 
-    SetTraceLogLevel(LOG_ERROR);
-    InitWindow(WIN_DEFAULT_WIDTH, WIN_DEFAULT_HEIGHT, "vannes");
-    SetWindowState(FLAG_WINDOW_RESIZABLE);
-    SetTargetFPS(TARGET_FPS);
-
-    Image image = GenImageColor(NES_WIDTH, NES_HEIGHT, BLACK);
-    Texture2D text = LoadTextureFromImage(image);
-    UnloadImage(image);
-
+    // Other Initialization
     std::vector<std::uint8_t> pixels(NES_WIDTH*NES_HEIGHT * 3);
 
     bool paused = false;
     float speed = 1.0;
-
-    auto min = [](float a, float b){ return a > b ? b : a; };
-    auto max = [](float a, float b){ return a < b ? b : a; };
-    (void)min;
-    (void)max;
+    const float MAX_SPEED = 3.0;
+    const float MIN_SPEED = 0.1;
 
     int frame_count = 0;
     (void)frame_count;
-    while(!WindowShouldClose()){
+    float frame_ms = (NES_FRAMERATE*speed);
+    bool running = true;
 
-        if(IsKeyPressed(KEY_P)){
-            paused = !paused;
-        }
-
-        if(IsKeyPressed(KEY_MINUS)){
-            speed = max(0, speed - 0.1);
-        }
-        if(IsKeyPressed(KEY_EQUAL)){
-            speed += 0.1;
-        }
-
+    const auto KEY_PAUSE        = SDL_SCANCODE_P;
+    const auto KEY_SPEEDUP      = SDL_SCANCODE_EQUALS;
+    const auto KEY_SPEEDDOWN    = SDL_SCANCODE_MINUS;
+    const auto KEY_STEP         = SDL_SCANCODE_S;
+    while(running){
         std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 
-        if(paused && IsKeyPressed(KEY_S)){
+        bool pause_pressed = false, step_pressed = false, speedup_pressed = false, speeddown_pressed = false;
+
+        SDL_Event event{};
+        while (SDL_PollEvent(&event) != 0) {
+            if (event.type == SDL_EVENT_QUIT ||
+                    (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)) {
+                running = false;
+                continue;
+            }
+
+            if(event.type == SDL_EVENT_KEY_DOWN){
+                switch(event.key.scancode){ case KEY_PAUSE:
+                        pause_pressed = true;
+                        break;
+                    
+                    case KEY_STEP:
+                        step_pressed = true;
+                        break;
+
+                    case KEY_SPEEDUP:
+                        speedup_pressed = true;
+                        break;
+
+                    case KEY_SPEEDDOWN:
+                        speeddown_pressed = true;
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+
+        if(pause_pressed){
+            paused = !paused;
+        }
+        if(speeddown_pressed){
+            speed = clamp(MIN_SPEED, MAX_SPEED, speed - 0.1);
+            std::cout << static_cast<int>(speed*100) << "%" << std::endl; 
+        }
+        if(speedup_pressed){
+            speed = clamp(MIN_SPEED, MAX_SPEED, speed + 0.1);
+            std::cout << static_cast<int>(speed*100) << "%" << std::endl; 
+        }
+        frame_ms = NES_FRAMERATE * speed;
+
+        // Run/generate the next frame
+        if(paused && step_pressed){
             vannes.run_frame();
             frame_count++;
         }else if(!paused){
@@ -120,42 +180,36 @@ int main(int argc, char** argv){
             frame_count++;
         }
 
-        BeginDrawing();
+        // Render the frame from the PPU buffer
+        std::array<uint8_t, NES_WIDTH*NES_HEIGHT>& ppu_buffer = vannes.ppu_buffer();
+        std::vector<uint8_t> pixels (NES_WIDTH*NES_HEIGHT*3);
+        for (std::size_t index = 0; index < ppu_buffer.size(); ++index) {
+            const auto& color = palette[ppu_buffer[index] & 0x3FU];
 
-        static std::array<uint8_t, NES_WIDTH*NES_HEIGHT>& frame = vannes.ppu_buffer();
-        static float texture_scale = std::min((float)GetScreenWidth() / NES_WIDTH, (float)GetScreenHeight() / NES_HEIGHT);
-        static Vector2 texture_pos = {(GetScreenWidth() - NES_WIDTH*texture_scale) / 2, 0};
-
-        static std::vector<Color> rl_pixels(NES_WIDTH * NES_HEIGHT);
-        rl_pixels.resize(NES_WIDTH*NES_HEIGHT);
-         
-        for (std::size_t index = 0; index < frame.size(); ++index) {
-            const auto& color = palette[frame[index] & 0x3FU];
-
-            rl_pixels[index] = {
-                color[0],
-                color[1],
-                color[2],
-                255
-            };
+            pixels[index * 3]      = color[0];
+            pixels[index * 3 + 1] = color[1];
+            pixels[index * 3 + 2] = color[2];
         }
 
-        UpdateTexture(text, rl_pixels.data());
-        DrawTextureEx(text, texture_pos, 0, texture_scale, WHITE);
+        if (!SDL_UpdateTexture(texture.get(), nullptr, pixels.data(), static_cast<int>(NES_WIDTH * 3))) {
+            throw std::runtime_error(SDL_GetError());
+        }
+        SDL_RenderClear(renderer.get());
+        SDL_RenderTexture(renderer.get(), texture.get(), nullptr, nullptr);
+        SDL_RenderPresent(renderer.get());
 
-        EndDrawing();
-
-        std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
-        auto nano = std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count();
-        auto milli = nano / (1000.0f*1000.0f);
-        while(milli < 1000/(60.0988*speed)){
+        // Wait until its time for the next frame
+        std::chrono::steady_clock::time_point end;
+        double milli;
+        do{
             end = std::chrono::steady_clock::now();
-            nano = std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count();
+            auto nano = std::chrono::duration_cast<std::chrono::nanoseconds> (end - begin).count();
             milli = nano / (1000.0f*1000.0f);
-        }
+        }while(milli < 1000.f/frame_ms);
         //std::cout << "(" << frame_count << ") " << milli << "ms" << std::endl;
-
     }
 
-    CloseWindow();
+    SDL_Quit();
+    return 0;
+
 }

@@ -48,6 +48,8 @@ file(GLOB all_src
 # vannes
 ###############
 
+find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
+
 # fetch arg parser lyra.h
 include(FetchContent)
 
@@ -82,6 +84,7 @@ target_link_libraries(vannes
     PRIVATE
         project_options
         lyra
+        SDL3::SDL3
 
         -lraylib
         -lGL
@@ -110,6 +113,7 @@ set_property(TARGET testemu PROPERTY CXX_STANDARD 20)
 target_link_libraries(testemu 
     PRIVATE
         project_options
+        SDL3::SDL3
 
         -lraylib
         -lGL
@@ -142,6 +146,7 @@ set_property(TARGET nestest PROPERTY CXX_STANDARD 20)
 target_link_libraries(nestest
     PRIVATE
         project_options
+        SDL3::SDL3
 
         -lraylib
         -lGL
@@ -193,6 +198,7 @@ target_link_libraries(tests
     PRIVATE
         project_options
         doctest
+        SDL3::SDL3
 
         -lraylib
         -lGL
